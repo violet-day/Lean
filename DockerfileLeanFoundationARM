@@ -208,6 +208,10 @@ RUN pip install --no-cache-dir      \
     contourpy==1.3.3                \
     click==8.2.1
 
+# TradingViewDataProvider: invoke TradingView download scripts inside the container
+RUN pip install --no-cache-dir playwright pytz tqdm
+RUN playwright install chromium --with-deps
+
 # Install dwave tool
 RUN dwave install --all -y
 

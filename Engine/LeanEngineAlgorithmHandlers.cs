@@ -209,9 +209,22 @@ namespace QuantConnect.Lean.Engine
             var factorFileProviderTypeName = Config.Get("factor-file-provider", "LocalDiskFactorFileProvider");
             var dataProviderTypeName = Config.Get("data-provider", "DefaultDataProvider");
 
+            Log.Trace($"[DEBUG-DP] InitializeAuxiliaryDataProviders: data-provider config value = '{dataProviderTypeName}'");
+
+            IDataProvider dataProvider;
+            try
+            {
+                dataProvider = Composer.Instance.GetExportedValueByTypeName<IDataProvider>(dataProviderTypeName);
+                Log.Trace($"[DEBUG-DP] Composer resolved data-provider to: {dataProvider.GetType().FullName}");
+            }
+            catch (Exception ex)
+            {
+                Log.Error($"[DEBUG-DP] Composer failed to resolve '{dataProviderTypeName}': {ex.GetType().Name}: {ex.Message}");
+                throw;
+            }
+
             var mapFileProvider = Composer.Instance.GetExportedValueByTypeName<IMapFileProvider>(mapFileProviderTypeName);
             var factorFileProvider = Composer.Instance.GetExportedValueByTypeName<IFactorFileProvider>(factorFileProviderTypeName);
-            var dataProvider = Composer.Instance.GetExportedValueByTypeName<IDataProvider>(dataProviderTypeName);
 
             factorFileProvider.Initialize(mapFileProvider, dataProvider);
             mapFileProvider.Initialize(dataProvider);

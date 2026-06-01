@@ -103,7 +103,12 @@ namespace QuantConnect.Configuration
                 };
             }
 
-            return JObject.Parse(File.ReadAllText(ConfigurationFileName));
+            var fullPath = Path.GetFullPath(ConfigurationFileName);
+            Log.Trace($"[DEBUG-CFG] Reading config from: {fullPath}");
+            var content = File.ReadAllText(ConfigurationFileName);
+            var parsed = JObject.Parse(content);
+            Log.Trace($"[DEBUG-CFG] data-provider in file: {parsed["data-provider"]}");
+            return parsed;
         }
 
         /// <summary>

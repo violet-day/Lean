@@ -26,17 +26,13 @@ namespace QuantConnect.Lean.Engine.DataFeeds
             RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
         private readonly string _scriptPath;
-        private readonly string _pythonPath;
 
         public TradingViewDataProvider()
         {
             _scriptPath = Config.Get(
                 "tradingview-script-path",
                 "/Users/Nemo/Workspace/quant/screen/download/download_history_from_tw.py");
-            _pythonPath = Config.Get(
-                "tradingview-python-path",
-                "/Users/Nemo/Workspace/quant/screen/.venv/bin/python");
-            Log.Trace($"[TradingView-DL] 初始化，脚本路径: {_scriptPath}，Python: {_pythonPath}");
+            Log.Trace($"[TradingView-DL] 初始化，脚本路径: {_scriptPath}");
         }
 
         public override Stream Fetch(string key) => DownloadOnce(key, Download);
@@ -56,7 +52,7 @@ namespace QuantConnect.Lean.Engine.DataFeeds
 
             var psi = new ProcessStartInfo
             {
-                FileName               = _pythonPath,
+                FileName               = "python3",
                 Arguments              = $"{_scriptPath} --tickers {symbol} --date {date}",
                 UseShellExecute        = false,
                 RedirectStandardOutput = true,

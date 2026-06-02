@@ -1,18 +1,18 @@
 /*
  * TradingViewDataProvider — auto-downloads missing minute equity trade data
- * by invoking download_history_from_tw.py inside the container.
+ * by calling a local HTTP server on the host machine.
  *
- * Only triggers for:  equity/usa/minute/{symbol}/{YYYYMMDD}_trade.zip
+ * Only triggers for:  equity/usa/{resolution}/{symbol}/{YYYYMMDD}_trade.zip
  * Skips silently for: _quote.zip, _openinterest.zip, map files, etc.
  *
  * Configure in lean.json:
  *   "data-provider": "QuantConnect.Lean.Engine.DataFeeds.TradingViewDataProvider"
- *   "tradingview-script-path": "/path/to/download_history_from_tw.py"  (optional)
+ *   "tradingview-server-url": "http://host.docker.internal:18888"  (optional)
  */
 
 using System;
-using System.Diagnostics;
 using System.IO;
+using System.Net.Http;
 using System.Text.RegularExpressions;
 using QuantConnect.Configuration;
 using QuantConnect.Logging;
@@ -22,17 +22,22 @@ namespace QuantConnect.Lean.Engine.DataFeeds
     public class TradingViewDataProvider : BaseDownloaderDataProvider
     {
         private static readonly Regex _tradeFileRegex = new(
-            @"equity/usa/minute/(?<symbol>[^/]+)/(?<date>\d{8})_trade\.zip$",
+            @"equity/usa/(?<resolution>[^/]+)/(?<symbol>[^/]+)/(?<date>\d{8})_trade\.zip$",
             RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
-        private readonly string _scriptPath;
+        private static readonly HttpClient _httpClient = new HttpClient
+        {
+            Timeout = TimeSpan.FromMinutes(5)
+        };
+
+        private readonly string _serverUrl;
 
         public TradingViewDataProvider()
         {
-            _scriptPath = Config.Get(
-                "tradingview-script-path",
-                "/Users/Nemo/Workspace/quant/screen/download/download_history_from_tw.py");
-            Log.Trace($"[TradingView-DL] 初始化，脚本路径: {_scriptPath}");
+            _serverUrl = Config.Get(
+                "tradingview-server-url",
+                "http://host.docker.internal:18888");
+            Log.Trace($"[TradingView-DL] 初始化，下载服务: {_serverUrl}");
         }
 
         public override Stream Fetch(string key) => DownloadOnce(key, Download);
@@ -45,34 +50,27 @@ namespace QuantConnect.Lean.Engine.DataFeeds
             var m = _tradeFileRegex.Match(filePath);
             if (!m.Success) return;
 
-            var symbol = m.Groups["symbol"].Value.ToUpperInvariant();
-            var date   = m.Groups["date"].Value;
+            var symbol     = m.Groups["symbol"].Value.ToUpperInvariant();
+            var resolution = m.Groups["resolution"].Value.ToLowerInvariant();
+            var date       = m.Groups["date"].Value;
 
-            Log.Trace($"[TradingView-DL] 开始下载 {symbol} {date} ...");
+            Log.Trace($"[TradingView-DL] 开始下载 {symbol} {resolution} {date} ...");
 
-            var psi = new ProcessStartInfo
+            try
             {
-                FileName               = "python3",
-                Arguments              = $"{_scriptPath} --tickers {symbol} --date {date}",
-                UseShellExecute        = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError  = true,
-                CreateNoWindow         = true
-            };
+                var url = $"{_serverUrl}/download?ticker={symbol}&resolution={resolution}&date={date}";
+                var response = _httpClient.GetAsync(url).GetAwaiter().GetResult();
+                var body = response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
 
-            using var proc = new Process { StartInfo = psi };
-            proc.OutputDataReceived += (_, e) => { if (e.Data != null) Log.Trace($"[TradingView-DL] {e.Data}"); };
-            proc.ErrorDataReceived  += (_, e) => { if (e.Data != null) Log.Error($"[TradingView-DL] {e.Data}"); };
-
-            proc.Start();
-            proc.BeginOutputReadLine();
-            proc.BeginErrorReadLine();
-            proc.WaitForExit();
-
-            if (proc.ExitCode == 0)
-                Log.Trace($"[TradingView-DL] 完成 {symbol} {date}");
-            else
-                Log.Error($"[TradingView-DL] 失败 {symbol} {date}（exit code {proc.ExitCode}）");
+                if (response.IsSuccessStatusCode)
+                    Log.Trace($"[TradingView-DL] 完成 {symbol} {resolution} {date}");
+                else
+                    Log.Error($"[TradingView-DL] 失败 {symbol} {resolution} {date}（HTTP {(int)response.StatusCode}: {body}）");
+            }
+            catch (Exception ex)
+            {
+                Log.Error($"[TradingView-DL] 请求失败 {symbol} {resolution} {date}: {ex.Message}");
+            }
         }
     }
 }

@@ -271,10 +271,6 @@ RUN wget https://dot.net/v1/dotnet-install.sh && \
     rm dotnet-install.sh
 ENV DOTNET_ROOT="/root/.dotnet"
 
-# TradingViewDataProvider dependencies
-RUN pip install --no-cache-dir browser_cookie3 pydantic tqdm pytz playwright && \
-    playwright install chromium --with-deps
-
 # label definitions
 LABEL strict_python_version=3.11.11
 LABEL python_version=3.11

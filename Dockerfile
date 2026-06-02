@@ -12,7 +12,7 @@ MAINTAINER QuantConnect <contact@quantconnect.com>
 RUN pip install --no-cache-dir ptvsd==4.3.2 debugpy~=1.6.7 pydevd-pycharm~=231.9225.15
 
 # TradingViewDataProvider: run TradingView download scripts inside the container
-RUN pip install --no-cache-dir playwright pytz tqdm
+RUN pip install --no-cache-dir playwright pytz tqdm browser_cookie3 pydantic
 RUN playwright install chromium --with-deps
 
 # Install vsdbg for remote C# debugging in Visual Studio and Visual Studio Code

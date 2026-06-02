@@ -171,6 +171,11 @@ namespace QuantConnect.Lean.Engine.Results.Analysis
             }
 
             // ── 3. Resample both to daily data points ────────────────────────────
+            if (benchmarkSeries.Count == 0)
+            {
+                return (new(), new());
+            }
+
             var sampler = new SeriesSampler(TimeSpan.FromDays(1));
             var start = new DateTime(
                 Math.Max(equitySeries.Values.First().Time.Ticks, benchmarkSeries.Keys.First().Ticks));

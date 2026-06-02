@@ -68,7 +68,7 @@ namespace QuantConnect.Lean.Engine.DataFeeds
 
             try
             {
-                var url = $"{_serverUrl}/download?ticker={symbol}&resolution={resolution}&date={date}";
+                var url = $"{_serverUrl}/download/{symbol}/{resolution}/{date}";
                 var response = _httpClient.GetAsync(url).GetAwaiter().GetResult();
                 var body = response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
 

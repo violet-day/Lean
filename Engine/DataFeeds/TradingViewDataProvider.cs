@@ -40,7 +40,17 @@ namespace QuantConnect.Lean.Engine.DataFeeds
             Log.Trace($"[TradingView-DL] 初始化，下载服务: {_serverUrl}");
         }
 
-        public override Stream Fetch(string key) => DownloadOnce(key, Download);
+        public override Stream Fetch(string key)
+        {
+            if (_tradeFileRegex.IsMatch(key))
+            {
+                if (File.Exists(key))
+                    Log.Trace($"[TradingView-DL] 本地已有: {key}");
+                else
+                    Log.Trace($"[TradingView-DL] 本地缺失，触发下载: {key}");
+            }
+            return DownloadOnce(key, Download);
+        }
 
         protected override bool NeedToDownload(string filePath)
             => _tradeFileRegex.IsMatch(filePath) && !File.Exists(filePath);

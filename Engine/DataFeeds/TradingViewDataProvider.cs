@@ -12,6 +12,7 @@
 
 using System;
 using System.IO;
+using System.Linq;
 using System.Net.Http;
 using System.Text.RegularExpressions;
 using QuantConnect.Configuration;
@@ -21,6 +22,8 @@ namespace QuantConnect.Lean.Engine.DataFeeds
 {
     public class TradingViewDataProvider : BaseDownloaderDataProvider
     {
+        internal static SubscriptionCollection ActiveSubscriptions { get; set; }
+
         private static readonly Regex _tradeFileRegex = new(
             @"equity/usa/(?<resolution>[^/]+)/(?<symbol>[^/]+)/(?<date>\d{8})_trade\.zip$",
             RegexOptions.Compiled | RegexOptions.IgnoreCase);
@@ -53,7 +56,20 @@ namespace QuantConnect.Lean.Engine.DataFeeds
         }
 
         protected override bool NeedToDownload(string filePath)
-            => _tradeFileRegex.IsMatch(filePath) && !File.Exists(filePath);
+        {
+            if (!_tradeFileRegex.IsMatch(filePath)) return false;
+            if (File.Exists(filePath)) return false;
+            if (ActiveSubscriptions != null)
+            {
+                var symbol = _tradeFileRegex.Match(filePath).Groups["symbol"].Value.ToUpperInvariant();
+                if (!ActiveSubscriptions.Any(s => s.Configuration.Symbol.Value.Equals(symbol, StringComparison.OrdinalIgnoreCase)))
+                {
+                    Log.Trace($"[TradingView-DL] 跳过未订阅 symbol {symbol}，跳过下载 {filePath}");
+                    return false;
+                }
+            }
+            return true;
+        }
 
         private void Download(string filePath)
         {

@@ -45,13 +45,8 @@ namespace QuantConnect.Lean.Engine.DataFeeds
 
         public override Stream Fetch(string key)
         {
-            if (_tradeFileRegex.IsMatch(key))
-            {
-                if (File.Exists(key))
-                    Log.Trace($"[TradingView-DL] 本地已有: {key}");
-                else
-                    Log.Trace($"[TradingView-DL] 本地缺失，触发下载: {key}");
-            }
+            if (_tradeFileRegex.IsMatch(key) && !File.Exists(key))
+                Log.Trace($"[TradingView-DL] 本地缺失: {key}");
             return DownloadOnce(key, Download);
         }
 
@@ -59,14 +54,23 @@ namespace QuantConnect.Lean.Engine.DataFeeds
         {
             if (!_tradeFileRegex.IsMatch(filePath)) return false;
             if (File.Exists(filePath)) return false;
-            if (ActiveSubscriptions != null)
+
+            var symbol = _tradeFileRegex.Match(filePath).Groups["symbol"].Value.ToUpperInvariant();
+
+            if (ActiveSubscriptions == null)
             {
-                var symbol = _tradeFileRegex.Match(filePath).Groups["symbol"].Value.ToUpperInvariant();
-                if (!ActiveSubscriptions.Any(s => s.Configuration.Symbol.Value.Equals(symbol, StringComparison.OrdinalIgnoreCase)))
-                {
-                    Log.Trace($"[TradingView-DL] 跳过未订阅 symbol {symbol}，跳过下载 {filePath}");
-                    return false;
-                }
+                Log.Trace($"[TradingView-DL] ActiveSubscriptions=null，无法过滤，继续下载 {symbol}");
+                return true;
+            }
+
+            var subscribed = ActiveSubscriptions.Any(s =>
+                s.Configuration.Symbol.Value.Equals(symbol, StringComparison.OrdinalIgnoreCase));
+            Log.Trace($"[TradingView-DL] NeedToDownload {symbol}: subscribed={subscribed}, count={ActiveSubscriptions.Count()}");
+
+            if (!subscribed)
+            {
+                Log.Trace($"[TradingView-DL] 跳过未订阅 symbol {symbol}");
+                return false;
             }
             return true;
         }

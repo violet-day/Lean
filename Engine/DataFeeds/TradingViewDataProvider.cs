@@ -98,9 +98,10 @@ namespace QuantConnect.Lean.Engine.DataFeeds
 
         private bool IsSubscribed(string symbol)
         {
-            if (ActiveSubscriptions == null)
+            // 订阅集合为空（null 或 count=0）说明还在 initialize() 阶段，无法过滤，放行
+            if (ActiveSubscriptions == null || !ActiveSubscriptions.Any())
             {
-                Log.Trace($"[TradingView-DL] ActiveSubscriptions=null，无法过滤，继续下载 {symbol}");
+                Log.Trace($"[TradingView-DL] ActiveSubscriptions 未就绪，放行 {symbol}");
                 return true;
             }
 

@@ -63,11 +63,10 @@ namespace QuantConnect.Lean.Engine.DataFeeds
 
         protected override bool NeedToDownload(string filePath)
         {
-            // minute / second：文件不存在才下载
+            // minute / second：文件不存在就下载（Lean 只会请求真正需要的文件）
             if (_tradeFileRegex.IsMatch(filePath))
             {
-                if (File.Exists(filePath)) return false;
-                return IsSubscribed(_tradeFileRegex.Match(filePath).Groups["symbol"].Value);
+                return !File.Exists(filePath);
             }
 
             // daily：文件不存在，或文件过旧，才下载

@@ -182,6 +182,11 @@ namespace QuantConnect.Lean.Engine.HistoricalData
                 reader = new FilterEnumerator<BaseData>(reader, timeBasedFilter.Filter);
             }
 
+            if (_dataProvider is TradingViewDataProvider)
+            {
+                reader = TradingViewDataProvider.CreateRequestKindEnumerator(reader, TradingViewDataRequestKind.History);
+            }
+
             var subscriptionRequest = new SubscriptionRequest(false, null, security, config, request.StartTimeUtc, request.EndTimeUtc);
             if (_parallelHistoryRequestsEnabled)
             {

@@ -109,6 +109,15 @@ namespace QuantConnect.Lean.Engine.DataFeeds
             var enumerator = _subscriptionFactory.CreateEnumerator(request, _dataProvider);
             enumerator = ConfigureEnumerator(request, false, enumerator, fillForwardResolution, lastPointTracker, isWarmUp);
 
+            if (_dataProvider is TradingViewDataProvider)
+            {
+                var requestKind = isWarmUp
+                    ? TradingViewDataRequestKind.WarmupSubscription
+                    : TradingViewDataRequestKind.Subscription;
+                Log.Trace($"[TradingView-DL] 标记数据请求 {request.Configuration.Symbol.Value}: requestKind={requestKind}");
+                enumerator = TradingViewDataProvider.CreateRequestKindEnumerator(enumerator, requestKind);
+            }
+
             return enumerator;
         }
 

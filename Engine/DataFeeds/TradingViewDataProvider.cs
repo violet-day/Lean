@@ -15,18 +15,30 @@
  */
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Text.RegularExpressions;
+using System.Threading;
 using QuantConnect.Configuration;
 using QuantConnect.Logging;
 
 namespace QuantConnect.Lean.Engine.DataFeeds
 {
+    internal enum TradingViewDataRequestKind
+    {
+        Unknown,
+        Subscription,
+        WarmupSubscription,
+        History
+    }
+
     public class TradingViewDataProvider : BaseDownloaderDataProvider
     {
         internal static SubscriptionCollection ActiveSubscriptions { get; set; }
+
+        private static readonly AsyncLocal<TradingViewDataRequestKind> _currentRequestKind = new();
 
         private static readonly Regex _tradeFileRegex = new(
             @"equity/usa/(?<resolution>minute|second)/(?<symbol>[^/]+)/(?<date>\d{8})_trade\.zip$",
@@ -57,8 +69,13 @@ namespace QuantConnect.Lean.Engine.DataFeeds
         public override Stream Fetch(string key)
         {
             if ((_tradeFileRegex.IsMatch(key) || _dailyFileRegex.IsMatch(key)) && !File.Exists(key))
-                Log.Trace($"[TradingView-DL] 本地缺失: {key}");
+                Log.Trace($"[TradingView-DL] 本地缺失: {key}，requestKind={_currentRequestKind.Value}");
             return DownloadOnce(key, Download);
+        }
+
+        internal static IEnumerator<T> CreateRequestKindEnumerator<T>(IEnumerator<T> enumerator, TradingViewDataRequestKind requestKind)
+        {
+            return new RequestKindEnumerator<T>(enumerator, requestKind);
         }
 
         protected override bool NeedToDownload(string filePath)
@@ -73,26 +90,39 @@ namespace QuantConnect.Lean.Engine.DataFeeds
             if (_dailyFileRegex.IsMatch(filePath))
             {
                 var symbol = _dailyFileRegex.Match(filePath).Groups["symbol"].Value;
-                if (!IsSubscribed(symbol)) return false;
+                if (!CanDownloadForRequest(symbol)) return false;
 
                 if (!File.Exists(filePath))
                 {
-                    Log.Trace($"[TradingView-DL] daily 文件不存在，需要下载: {symbol}");
+                    Log.Trace($"[TradingView-DL] daily 文件不存在，需要下载: {symbol}，requestKind={_currentRequestKind.Value}");
                     return true;
                 }
 
                 var age = DateTime.UtcNow - File.GetLastWriteTimeUtc(filePath);
                 if (age > _dailyMaxAge)
                 {
-                    Log.Trace($"[TradingView-DL] daily 文件过旧 ({age.TotalHours:F1}h > {_dailyMaxAge.TotalHours}h)，重新下载: {symbol}");
+                    Log.Trace($"[TradingView-DL] daily 文件过旧 ({age.TotalHours:F1}h > {_dailyMaxAge.TotalHours}h)，重新下载: {symbol}，requestKind={_currentRequestKind.Value}");
                     return true;
                 }
 
-                Log.Trace($"[TradingView-DL] daily 文件新鲜 ({age.TotalHours:F1}h)，跳过: {symbol}");
+                Log.Trace($"[TradingView-DL] daily 文件新鲜 ({age.TotalHours:F1}h)，跳过: {symbol}，requestKind={_currentRequestKind.Value}");
                 return false;
             }
 
             return false;
+        }
+
+        private bool CanDownloadForRequest(string symbol)
+        {
+            var requestKind = _currentRequestKind.Value;
+            if (requestKind == TradingViewDataRequestKind.WarmupSubscription
+                || requestKind == TradingViewDataRequestKind.History)
+            {
+                Log.Trace($"[TradingView-DL] {requestKind} 请求放行 {symbol}，不按 ActiveSubscriptions 过滤");
+                return true;
+            }
+
+            return IsSubscribed(symbol);
         }
 
         private bool IsSubscribed(string symbol)
@@ -100,16 +130,16 @@ namespace QuantConnect.Lean.Engine.DataFeeds
             // 订阅集合为空（null 或 count=0）说明还在 initialize() 阶段，无法过滤，放行
             if (ActiveSubscriptions == null || !ActiveSubscriptions.Any())
             {
-                Log.Trace($"[TradingView-DL] ActiveSubscriptions 未就绪，放行 {symbol}");
+                Log.Trace($"[TradingView-DL] ActiveSubscriptions 未就绪，放行 {symbol}，requestKind={_currentRequestKind.Value}");
                 return true;
             }
 
             var subscribed = ActiveSubscriptions.Any(s =>
                 s.Configuration.Symbol.Value.Equals(symbol, StringComparison.OrdinalIgnoreCase));
-            Log.Trace($"[TradingView-DL] IsSubscribed {symbol}: {subscribed}，订阅数={ActiveSubscriptions.Count()}");
+            Log.Trace($"[TradingView-DL] IsSubscribed {symbol}: {subscribed}，订阅数={ActiveSubscriptions.Count()}，requestKind={_currentRequestKind.Value}");
 
             if (!subscribed)
-                Log.Trace($"[TradingView-DL] 跳过未订阅 symbol {symbol}");
+                Log.Trace($"[TradingView-DL] 跳过未订阅 symbol {symbol}，requestKind={_currentRequestKind.Value}");
             return subscribed;
         }
 
@@ -150,6 +180,46 @@ namespace QuantConnect.Lean.Engine.DataFeeds
             catch (Exception ex)
             {
                 Log.Error($"[TradingView-DL] 请求失败 {symbol} {resolution} {date}: {ex.Message}");
+            }
+        }
+
+        private class RequestKindEnumerator<T> : IEnumerator<T>
+        {
+            private readonly IEnumerator<T> _enumerator;
+            private readonly TradingViewDataRequestKind _requestKind;
+
+            public RequestKindEnumerator(IEnumerator<T> enumerator, TradingViewDataRequestKind requestKind)
+            {
+                _enumerator = enumerator;
+                _requestKind = requestKind;
+            }
+
+            public T Current => _enumerator.Current;
+
+            object System.Collections.IEnumerator.Current => Current;
+
+            public bool MoveNext()
+            {
+                var previousRequestKind = _currentRequestKind.Value;
+                _currentRequestKind.Value = _requestKind;
+                try
+                {
+                    return _enumerator.MoveNext();
+                }
+                finally
+                {
+                    _currentRequestKind.Value = previousRequestKind;
+                }
+            }
+
+            public void Reset()
+            {
+                _enumerator.Reset();
+            }
+
+            public void Dispose()
+            {
+                _enumerator.Dispose();
             }
         }
     }

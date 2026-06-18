@@ -64,6 +64,7 @@ namespace QuantConnect.Lean.Engine.DataFeeds
             var dailyMaxAgeHours = Config.GetInt("tradingview-daily-max-age-hours", 24);
             _dailyMaxAge = TimeSpan.FromHours(dailyMaxAgeHours);
             Log.Trace($"[TradingView-DL] 初始化，下载服务: {_serverUrl}，daily 最大缓存: {dailyMaxAgeHours}h");
+            ClearDownloadQueue();
         }
 
         public override Stream Fetch(string key)
@@ -180,6 +181,31 @@ namespace QuantConnect.Lean.Engine.DataFeeds
             catch (Exception ex)
             {
                 Log.Error($"[TradingView-DL] 请求失败 {symbol} {resolution} {date}: {ex.Message}");
+            }
+        }
+
+        private void ClearDownloadQueue()
+        {
+            var url = $"{_serverUrl.TrimEnd('/')}/queue/clear";
+
+            try
+            {
+                using var content = new ByteArrayContent(Array.Empty<byte>());
+                var response = _httpClient.PostAsync(url, content).GetAwaiter().GetResult();
+                var body = response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+
+                if (response.IsSuccessStatusCode)
+                {
+                    Log.Trace($"[TradingView-DL] 初始化清空下载队列完成: {body}");
+                }
+                else
+                {
+                    Log.Error($"[TradingView-DL] 初始化清空下载队列失败（HTTP {(int)response.StatusCode}: {body}）");
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Error($"[TradingView-DL] 初始化清空下载队列请求失败: {ex.Message}");
             }
         }
 

@@ -21,6 +21,7 @@ using System.Linq;
 using System.Net.Http;
 using System.Text.RegularExpressions;
 using System.Threading;
+using Ionic.Zip;
 using QuantConnect.Configuration;
 using QuantConnect.Logging;
 
@@ -174,14 +175,57 @@ namespace QuantConnect.Lean.Engine.DataFeeds
                 var body = response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
 
                 if (response.IsSuccessStatusCode)
+                {
                     Log.Trace($"[TradingView-DL] 完成 {symbol} {resolution} {date}");
+                    WaitForDownloadedZipReady(filePath, symbol, resolution, date);
+                }
                 else
+                {
                     Log.Error($"[TradingView-DL] 失败 {symbol} {resolution} {date}（HTTP {(int)response.StatusCode}: {body}）");
+                }
             }
             catch (Exception ex)
             {
                 Log.Error($"[TradingView-DL] 请求失败 {symbol} {resolution} {date}: {ex.Message}");
             }
+        }
+
+        private void WaitForDownloadedZipReady(string filePath, string symbol, string resolution, string date)
+        {
+            const int maximumAttemptCount = 30;
+            const int retryDelayMilliseconds = 100;
+
+            for (var attemptNumber = 1; attemptNumber <= maximumAttemptCount; attemptNumber++)
+            {
+                try
+                {
+                    var fileInfo = new FileInfo(filePath);
+                    if (!fileInfo.Exists)
+                    {
+                        Log.Trace($"[TradingView-DL] 等待 zip 可读 {symbol} {resolution} {date}: 文件不存在，attempt={attemptNumber}/{maximumAttemptCount}");
+                    }
+                    else if (fileInfo.Length == 0)
+                    {
+                        Log.Trace($"[TradingView-DL] 等待 zip 可读 {symbol} {resolution} {date}: 文件为空，attempt={attemptNumber}/{maximumAttemptCount}");
+                    }
+                    else
+                    {
+                        using var fileStream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+                        using var zipFile = ZipFile.Read(fileStream);
+                        var entryCount = zipFile.Entries.Count;
+                        Log.Trace($"[TradingView-DL] zip 已可读 {symbol} {resolution} {date}: size={fileInfo.Length}, entries={entryCount}, attempt={attemptNumber}/{maximumAttemptCount}");
+                        return;
+                    }
+                }
+                catch (Exception exception)
+                {
+                    Log.Trace($"[TradingView-DL] 等待 zip 可读 {symbol} {resolution} {date}: {exception.GetType().Name}: {exception.Message}，attempt={attemptNumber}/{maximumAttemptCount}");
+                }
+
+                Thread.Sleep(retryDelayMilliseconds);
+            }
+
+            Log.Error($"[TradingView-DL] zip 等待后仍不可读 {symbol} {resolution} {date}: {filePath}");
         }
 
         private void ClearDownloadQueue()

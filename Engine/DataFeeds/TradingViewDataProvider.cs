@@ -23,6 +23,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using Ionic.Zip;
 using QuantConnect.Configuration;
+using QuantConnect.Interfaces;
 using QuantConnect.Logging;
 
 namespace QuantConnect.Lean.Engine.DataFeeds
@@ -38,6 +39,7 @@ namespace QuantConnect.Lean.Engine.DataFeeds
     public class TradingViewDataProvider : BaseDownloaderDataProvider
     {
         internal static SubscriptionCollection ActiveSubscriptions { get; set; }
+        internal static IAlgorithm ActiveAlgorithm { get; set; }
 
         private static readonly AsyncLocal<TradingViewDataRequestKind> _currentRequestKind = new();
 
@@ -83,8 +85,16 @@ namespace QuantConnect.Lean.Engine.DataFeeds
         protected override bool NeedToDownload(string filePath)
         {
             // minute / second：文件不存在就下载（Lean 只会请求真正需要的文件）
-            if (_tradeFileRegex.IsMatch(filePath))
+            var tradeFileMatch = _tradeFileRegex.Match(filePath);
+            if (tradeFileMatch.Success)
             {
+                var symbol = tradeFileMatch.Groups["symbol"].Value;
+                var date = DateTime.ParseExact(
+                    tradeFileMatch.Groups["date"].Value,
+                    "yyyyMMdd",
+                    System.Globalization.CultureInfo.InvariantCulture);
+                if (!CanDownloadTradeFileForRequest(symbol, date)) return false;
+
                 return !File.Exists(filePath);
             }
 
@@ -112,6 +122,20 @@ namespace QuantConnect.Lean.Engine.DataFeeds
             }
 
             return false;
+        }
+
+        private bool CanDownloadTradeFileForRequest(string symbol, DateTime date)
+        {
+            var requestKind = _currentRequestKind.Value;
+            if (requestKind == TradingViewDataRequestKind.Subscription
+                && ActiveAlgorithm != null
+                && date.Date > ActiveAlgorithm.Time.Date)
+            {
+                Log.Trace($"[TradingView-DL] 跳过未来订阅文件 {symbol} {date:yyyyMMdd}，算法时间={ActiveAlgorithm.Time:yyyy-MM-dd HH:mm:ss}，requestKind={requestKind}");
+                return false;
+            }
+
+            return CanDownloadForRequest(symbol);
         }
 
         private bool CanDownloadForRequest(string symbol)

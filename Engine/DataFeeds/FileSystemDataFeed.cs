@@ -75,9 +75,10 @@ namespace QuantConnect.Lean.Engine.DataFeeds
             _dataProvider = dataProvider;
             _timeProvider = dataFeedTimeProvider.FrontierTimeProvider;
             _subscriptions = subscriptionManager.DataFeedSubscriptions;
-            if (dataProvider is TradingViewDataProvider tvProvider)
+            if (dataProvider is TradingViewDataProvider)
             {
                 TradingViewDataProvider.ActiveSubscriptions = _subscriptions;
+                TradingViewDataProvider.ActiveAlgorithm = algorithm;
                 Log.Trace("[TradingView-DL] ActiveSubscriptions 已注入");
             }
             _cacheProvider = new ZipDataCacheProvider(dataProvider, isDataEphemeral: false);

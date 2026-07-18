@@ -83,6 +83,7 @@ namespace QuantConnect.Python
                 try
                 {
                     var pyLock = Py.GIL();
+                    LogPythonThreadsBeforeShutdown();
                     Log.Trace($"PythonInitializer.Shutdown(): calling engine shutdown...");
                     PythonEngine.Shutdown();
                 }
@@ -92,6 +93,29 @@ namespace QuantConnect.Python
                 }
 
                 Log.Trace($"PythonInitializer.Shutdown(): {Messages.PythonInitializer.Ended}");
+            }
+        }
+
+        private static void LogPythonThreadsBeforeShutdown()
+        {
+            try
+            {
+                using dynamic threading = Py.Import("threading");
+                using var threads = threading.enumerate();
+                foreach (PyObject thread in threads)
+                {
+                    using (thread)
+                    {
+                        using var name = thread.GetAttr("name");
+                        using var daemon = thread.GetAttr("daemon");
+                        using var isAlive = thread.InvokeMethod("is_alive");
+                        Log.Trace($"PythonInitializer.Shutdown(): python thread name={name} daemon={daemon} alive={isAlive}");
+                    }
+                }
+            }
+            catch (Exception exception)
+            {
+                Log.Error(exception, "PythonInitializer.Shutdown(): failed to log python threads");
             }
         }
 

@@ -57,6 +57,11 @@ namespace QuantConnect
         public const string CNH = "CNH";
 
         /// <summary>
+        /// CNY (Chinese Yuan Renminbi) currency string
+        /// </summary>
+        public const string CNY = "CNY";
+
+        /// <summary>
         /// CHF (Swiss Franc) currency string
         /// </summary>
         public const string CHF = "CHF";
@@ -103,7 +108,7 @@ namespace QuantConnect
             {"XAG", "Ag"},
             {"XAU", "Au"},
             {CNH, "¥"},
-            {"CNY", "¥"},
+            {CNY, "¥"},
             {"CZK", "Kč"},
             {"DKK", "kr"},
             {"HUF", "Ft"},

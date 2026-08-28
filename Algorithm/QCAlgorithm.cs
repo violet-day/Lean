@@ -1363,6 +1363,19 @@ namespace QuantConnect.Algorithm
         [DocumentationAttribute(Modeling)]
         public void SetBrokerageModel(IBrokerageModel model)
         {
+            if (model is IAccountCurrencyProvider accountCurrencyProvider &&
+                !string.IsNullOrWhiteSpace(accountCurrencyProvider.AccountCurrency) &&
+                accountCurrencyProvider.AccountCurrency != AccountCurrency)
+            {
+                SetAccountCurrency(accountCurrencyProvider.AccountCurrency);
+                if (accountCurrencyProvider.AccountCurrency != AccountCurrency)
+                {
+                    throw new InvalidOperationException(
+                        $"The {model.GetType().Name} brokerage model requires account currency " +
+                        $"{accountCurrencyProvider.AccountCurrency}, but the algorithm account currency is {AccountCurrency}.");
+                }
+            }
+
             BrokerageModel = model;
 
             if (!_userSetSecurityInitializer)

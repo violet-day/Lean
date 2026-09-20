@@ -1,10 +1,11 @@
 /*
  * TradingViewDataProvider — auto-downloads missing equity trade data
- * by calling a local HTTP server on the host machine.
+ * by calling a local HTTP server on the host machine. The server routes
+ * USA data to TradingView and China data to QMT.
  *
  * Triggers for:
- *   minute/second — equity/usa/{resolution}/{symbol}/{YYYYMMDD}_trade.zip  (file missing)
- *   daily         — equity/usa/daily/{symbol}.zip  (file missing OR older than max-age)
+ *   minute/second — equity/{usa|china}/{resolution}/{symbol}/{YYYYMMDD}_trade.zip  (file missing)
+ *   daily         — equity/{usa|china}/daily/{symbol}.zip  (file missing OR older than max-age)
  *
  * Skips silently for: _quote.zip, _openinterest.zip, map files, etc.
  *
@@ -44,11 +45,11 @@ namespace QuantConnect.Lean.Engine.DataFeeds
         private static readonly AsyncLocal<TradingViewDataRequestKind> _currentRequestKind = new();
 
         private static readonly Regex _tradeFileRegex = new(
-            @"equity/usa/(?<resolution>minute|second)/(?<symbol>[^/]+)/(?<date>\d{8})_trade\.zip$",
+            @"equity/(?<market>usa|china)/(?<resolution>minute|second)/(?<symbol>[^/]+)/(?<date>\d{8})_trade\.zip$",
             RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
         private static readonly Regex _dailyFileRegex = new(
-            @"equity/usa/daily/(?<symbol>[^/]+)\.zip$",
+            @"equity/(?<market>usa|china)/daily/(?<symbol>[^/]+)\.zip$",
             RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
         private static readonly HttpClient _httpClient = new HttpClient
@@ -66,14 +67,14 @@ namespace QuantConnect.Lean.Engine.DataFeeds
                 "http://host.docker.internal:18888");
             var dailyMaxAgeHours = Config.GetInt("tradingview-daily-max-age-hours", 24);
             _dailyMaxAge = TimeSpan.FromHours(dailyMaxAgeHours);
-            Log.Trace($"[TradingView-DL] 初始化，下载服务: {_serverUrl}，daily 最大缓存: {dailyMaxAgeHours}h");
+            Log.Trace($"[Auto-DL] 初始化，下载服务: {_serverUrl}，daily 最大缓存: {dailyMaxAgeHours}h");
             ClearDownloadQueue();
         }
 
         public override Stream Fetch(string key)
         {
             if ((_tradeFileRegex.IsMatch(key) || _dailyFileRegex.IsMatch(key)) && !File.Exists(key))
-                Log.Trace($"[TradingView-DL] 本地缺失: {key}，requestKind={_currentRequestKind.Value}");
+                Log.Trace($"[Auto-DL] 本地缺失: {key}，requestKind={_currentRequestKind.Value}");
             return DownloadOnce(key, Download);
         }
 
@@ -106,18 +107,18 @@ namespace QuantConnect.Lean.Engine.DataFeeds
 
                 if (!File.Exists(filePath))
                 {
-                    Log.Trace($"[TradingView-DL] daily 文件不存在，需要下载: {symbol}，requestKind={_currentRequestKind.Value}");
+                    Log.Trace($"[Auto-DL] daily 文件不存在，需要下载: {symbol}，requestKind={_currentRequestKind.Value}");
                     return true;
                 }
 
                 var age = DateTime.UtcNow - File.GetLastWriteTimeUtc(filePath);
                 if (age > _dailyMaxAge)
                 {
-                    Log.Trace($"[TradingView-DL] daily 文件过旧 ({age.TotalHours:F1}h > {_dailyMaxAge.TotalHours}h)，重新下载: {symbol}，requestKind={_currentRequestKind.Value}");
+                    Log.Trace($"[Auto-DL] daily 文件过旧 ({age.TotalHours:F1}h > {_dailyMaxAge.TotalHours}h)，重新下载: {symbol}，requestKind={_currentRequestKind.Value}");
                     return true;
                 }
 
-                Log.Trace($"[TradingView-DL] daily 文件新鲜 ({age.TotalHours:F1}h)，跳过: {symbol}，requestKind={_currentRequestKind.Value}");
+                Log.Trace($"[Auto-DL] daily 文件新鲜 ({age.TotalHours:F1}h)，跳过: {symbol}，requestKind={_currentRequestKind.Value}");
                 return false;
             }
 
@@ -131,7 +132,7 @@ namespace QuantConnect.Lean.Engine.DataFeeds
                 && ActiveAlgorithm != null
                 && date.Date > ActiveAlgorithm.Time.Date)
             {
-                Log.Trace($"[TradingView-DL] 跳过未来订阅文件 {symbol} {date:yyyyMMdd}，算法时间={ActiveAlgorithm.Time:yyyy-MM-dd HH:mm:ss}，requestKind={requestKind}");
+                Log.Trace($"[Auto-DL] 跳过未来订阅文件 {symbol} {date:yyyyMMdd}，算法时间={ActiveAlgorithm.Time:yyyy-MM-dd HH:mm:ss}，requestKind={requestKind}");
                 return false;
             }
 
@@ -144,7 +145,7 @@ namespace QuantConnect.Lean.Engine.DataFeeds
             if (requestKind == TradingViewDataRequestKind.WarmupSubscription
                 || requestKind == TradingViewDataRequestKind.History)
             {
-                Log.Trace($"[TradingView-DL] {requestKind} 请求放行 {symbol}，不按 ActiveSubscriptions 过滤");
+                Log.Trace($"[Auto-DL] {requestKind} 请求放行 {symbol}，不按 ActiveSubscriptions 过滤");
                 return true;
             }
 
@@ -156,65 +157,68 @@ namespace QuantConnect.Lean.Engine.DataFeeds
             // 订阅集合为空（null 或 count=0）说明还在 initialize() 阶段，无法过滤，放行
             if (ActiveSubscriptions == null || !ActiveSubscriptions.Any())
             {
-                Log.Trace($"[TradingView-DL] ActiveSubscriptions 未就绪，放行 {symbol}，requestKind={_currentRequestKind.Value}");
+                Log.Trace($"[Auto-DL] ActiveSubscriptions 未就绪，放行 {symbol}，requestKind={_currentRequestKind.Value}");
                 return true;
             }
 
             var subscribed = ActiveSubscriptions.Any(s =>
                 s.Configuration.Symbol.Value.Equals(symbol, StringComparison.OrdinalIgnoreCase));
-            Log.Trace($"[TradingView-DL] IsSubscribed {symbol}: {subscribed}，订阅数={ActiveSubscriptions.Count()}，requestKind={_currentRequestKind.Value}");
+            Log.Trace($"[Auto-DL] IsSubscribed {symbol}: {subscribed}，订阅数={ActiveSubscriptions.Count()}，requestKind={_currentRequestKind.Value}");
 
             if (!subscribed)
-                Log.Trace($"[TradingView-DL] 跳过未订阅 symbol {symbol}，requestKind={_currentRequestKind.Value}");
+                Log.Trace($"[Auto-DL] 跳过未订阅 symbol {symbol}，requestKind={_currentRequestKind.Value}");
             return subscribed;
         }
 
         private void Download(string filePath)
         {
-            string symbol, resolution, date;
+            string market, symbol, resolution, date;
 
             var minuteMatch = _tradeFileRegex.Match(filePath);
             var dailyMatch  = _dailyFileRegex.Match(filePath);
 
             if (minuteMatch.Success)
             {
+                market     = minuteMatch.Groups["market"].Value.ToLowerInvariant();
                 symbol     = minuteMatch.Groups["symbol"].Value.ToUpperInvariant();
                 resolution = minuteMatch.Groups["resolution"].Value.ToLowerInvariant();
                 date       = minuteMatch.Groups["date"].Value;
             }
             else if (dailyMatch.Success)
             {
+                market     = dailyMatch.Groups["market"].Value.ToLowerInvariant();
                 symbol     = dailyMatch.Groups["symbol"].Value.ToUpperInvariant();
                 resolution = "daily";
                 date       = DateTime.UtcNow.ToString("yyyyMMdd");
             }
             else return;
 
-            Log.Trace($"[TradingView-DL] 开始下载 {symbol} {resolution} {date} ...");
+            var downloadLogPrefix = market == "china" ? "[QMT-DL]" : "[TradingView-DL]";
+            Log.Trace($"{downloadLogPrefix} 开始下载 {symbol} {resolution} {date} ...");
 
             try
             {
-                var url = $"{_serverUrl}/download/{symbol}/{resolution}/{date}";
+                var url = $"{_serverUrl}/download/{symbol}/{resolution}/{date}?market={market}";
                 var response = _httpClient.GetAsync(url).GetAwaiter().GetResult();
                 var body = response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
 
                 if (response.IsSuccessStatusCode)
                 {
-                    Log.Trace($"[TradingView-DL] 完成 {symbol} {resolution} {date}");
-                    WaitForDownloadedZipReady(filePath, symbol, resolution, date);
+                    Log.Trace($"{downloadLogPrefix} 完成 {symbol} {resolution} {date}");
+                    WaitForDownloadedZipReady(filePath, symbol, resolution, date, downloadLogPrefix);
                 }
                 else
                 {
-                    Log.Error($"[TradingView-DL] 失败 {symbol} {resolution} {date}（HTTP {(int)response.StatusCode}: {body}）");
+                    Log.Error($"{downloadLogPrefix} 失败 {symbol} {resolution} {date}（HTTP {(int)response.StatusCode}: {body}）");
                 }
             }
             catch (Exception ex)
             {
-                Log.Error($"[TradingView-DL] 请求失败 {symbol} {resolution} {date}: {ex.Message}");
+                Log.Error($"{downloadLogPrefix} 请求失败 {symbol} {resolution} {date}: {ex.Message}");
             }
         }
 
-        private void WaitForDownloadedZipReady(string filePath, string symbol, string resolution, string date)
+        private void WaitForDownloadedZipReady(string filePath, string symbol, string resolution, string date, string downloadLogPrefix)
         {
             const int maximumAttemptCount = 30;
             const int retryDelayMilliseconds = 100;
@@ -226,30 +230,30 @@ namespace QuantConnect.Lean.Engine.DataFeeds
                     var fileInfo = new FileInfo(filePath);
                     if (!fileInfo.Exists)
                     {
-                        Log.Trace($"[TradingView-DL] 等待 zip 可读 {symbol} {resolution} {date}: 文件不存在，attempt={attemptNumber}/{maximumAttemptCount}");
+                        Log.Trace($"{downloadLogPrefix} 等待 zip 可读 {symbol} {resolution} {date}: 文件不存在，attempt={attemptNumber}/{maximumAttemptCount}");
                     }
                     else if (fileInfo.Length == 0)
                     {
-                        Log.Trace($"[TradingView-DL] 等待 zip 可读 {symbol} {resolution} {date}: 文件为空，attempt={attemptNumber}/{maximumAttemptCount}");
+                        Log.Trace($"{downloadLogPrefix} 等待 zip 可读 {symbol} {resolution} {date}: 文件为空，attempt={attemptNumber}/{maximumAttemptCount}");
                     }
                     else
                     {
                         using var fileStream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
                         using var zipFile = ZipFile.Read(fileStream);
                         var entryCount = zipFile.Entries.Count;
-                        Log.Trace($"[TradingView-DL] zip 已可读 {symbol} {resolution} {date}: size={fileInfo.Length}, entries={entryCount}, attempt={attemptNumber}/{maximumAttemptCount}");
+                        Log.Trace($"{downloadLogPrefix} zip 已可读 {symbol} {resolution} {date}: size={fileInfo.Length}, entries={entryCount}, attempt={attemptNumber}/{maximumAttemptCount}");
                         return;
                     }
                 }
                 catch (Exception exception)
                 {
-                    Log.Trace($"[TradingView-DL] 等待 zip 可读 {symbol} {resolution} {date}: {exception.GetType().Name}: {exception.Message}，attempt={attemptNumber}/{maximumAttemptCount}");
+                    Log.Trace($"{downloadLogPrefix} 等待 zip 可读 {symbol} {resolution} {date}: {exception.GetType().Name}: {exception.Message}，attempt={attemptNumber}/{maximumAttemptCount}");
                 }
 
                 Thread.Sleep(retryDelayMilliseconds);
             }
 
-            Log.Error($"[TradingView-DL] zip 等待后仍不可读 {symbol} {resolution} {date}: {filePath}");
+            Log.Error($"{downloadLogPrefix} zip 等待后仍不可读 {symbol} {resolution} {date}: {filePath}");
         }
 
         private void ClearDownloadQueue()
@@ -264,16 +268,16 @@ namespace QuantConnect.Lean.Engine.DataFeeds
 
                 if (response.IsSuccessStatusCode)
                 {
-                    Log.Trace($"[TradingView-DL] 初始化清空下载队列完成: {body}");
+                    Log.Trace($"[Auto-DL] 初始化清空下载队列完成: {body}");
                 }
                 else
                 {
-                    Log.Error($"[TradingView-DL] 初始化清空下载队列失败（HTTP {(int)response.StatusCode}: {body}）");
+                    Log.Error($"[Auto-DL] 初始化清空下载队列失败（HTTP {(int)response.StatusCode}: {body}）");
                 }
             }
             catch (Exception ex)
             {
-                Log.Error($"[TradingView-DL] 初始化清空下载队列请求失败: {ex.Message}");
+                Log.Error($"[Auto-DL] 初始化清空下载队列请求失败: {ex.Message}");
             }
         }
 

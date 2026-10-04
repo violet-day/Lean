@@ -26,6 +26,8 @@ using Ionic.Zip;
 using QuantConnect.Configuration;
 using QuantConnect.Interfaces;
 using QuantConnect.Logging;
+using QuantConnect.Securities;
+using QuantConnect.Util;
 
 namespace QuantConnect.Lean.Engine.DataFeeds
 {
@@ -99,10 +101,12 @@ namespace QuantConnect.Lean.Engine.DataFeeds
                 return !File.Exists(filePath);
             }
 
-            // daily：文件不存在，或文件过旧，才下载
-            if (_dailyFileRegex.IsMatch(filePath))
+            // daily：文件不存在，或文件过旧且已有新的完整交易日，才下载
+            var dailyFileMatch = _dailyFileRegex.Match(filePath);
+            if (dailyFileMatch.Success)
             {
-                var symbol = _dailyFileRegex.Match(filePath).Groups["symbol"].Value;
+                var market = dailyFileMatch.Groups["market"].Value.ToLowerInvariant();
+                var symbol = dailyFileMatch.Groups["symbol"].Value;
                 if (!CanDownloadForRequest(symbol)) return false;
 
                 if (!File.Exists(filePath))
@@ -111,18 +115,64 @@ namespace QuantConnect.Lean.Engine.DataFeeds
                     return true;
                 }
 
-                var age = DateTime.UtcNow - File.GetLastWriteTimeUtc(filePath);
-                if (age > _dailyMaxAge)
+                var currentUtcTime = DateTime.UtcNow;
+                var fileModifiedUtcTime = File.GetLastWriteTimeUtc(filePath);
+                var age = currentUtcTime - fileModifiedUtcTime;
+                if (age <= _dailyMaxAge)
                 {
-                    Log.Trace($"[Auto-DL] daily 文件过旧 ({age.TotalHours:F1}h > {_dailyMaxAge.TotalHours}h)，重新下载: {symbol}，requestKind={_currentRequestKind.Value}");
-                    return true;
+                    Log.Trace($"[Auto-DL] daily 文件新鲜 ({age.TotalHours:F1}h)，跳过: {symbol}，requestKind={_currentRequestKind.Value}");
+                    return false;
                 }
 
-                Log.Trace($"[Auto-DL] daily 文件新鲜 ({age.TotalHours:F1}h)，跳过: {symbol}，requestKind={_currentRequestKind.Value}");
-                return false;
+                try
+                {
+                    if (!MarketHoursDatabase.FromDataFolder().TryGetEntry(
+                        market,
+                        (Symbol)null,
+                        SecurityType.Equity,
+                        out var marketHoursEntry))
+                    {
+                        Log.Trace($"[Auto-DL] daily 文件过旧 ({age.TotalHours:F1}h > {_dailyMaxAge.TotalHours}h)，{market} 交易日历不可用，按 TTL 重新下载: {symbol}，requestKind={_currentRequestKind.Value}");
+                        return true;
+                    }
+
+                    var completedTradingDayAtFileWrite = GetLatestCompletedTradingDay(
+                        marketHoursEntry.ExchangeHours,
+                        fileModifiedUtcTime);
+                    var latestCompletedTradingDay = GetLatestCompletedTradingDay(
+                        marketHoursEntry.ExchangeHours,
+                        currentUtcTime);
+                    if (latestCompletedTradingDay <= completedTradingDayAtFileWrite)
+                    {
+                        Log.Trace($"[Auto-DL] daily 文件虽过旧 ({age.TotalHours:F1}h > {_dailyMaxAge.TotalHours}h)，但没有新的已完成交易日（仍为 {latestCompletedTradingDay:yyyy-MM-dd}），跳过: {symbol}，requestKind={_currentRequestKind.Value}");
+                        return false;
+                    }
+
+                    Log.Trace($"[Auto-DL] daily 文件过旧 ({age.TotalHours:F1}h > {_dailyMaxAge.TotalHours}h)，已完成交易日从 {completedTradingDayAtFileWrite:yyyy-MM-dd} 推进到 {latestCompletedTradingDay:yyyy-MM-dd}，重新下载: {symbol}，requestKind={_currentRequestKind.Value}");
+                    return true;
+                }
+                catch (Exception exception)
+                {
+                    Log.Trace($"[Auto-DL] daily 文件过旧 ({age.TotalHours:F1}h > {_dailyMaxAge.TotalHours}h)，交易日判断失败（{exception.Message}），按 TTL 重新下载: {symbol}，requestKind={_currentRequestKind.Value}");
+                    return true;
+                }
             }
 
             return false;
+        }
+
+        internal static DateTime GetLatestCompletedTradingDay(
+            SecurityExchangeHours exchangeHours,
+            DateTime utcTime)
+        {
+            var exchangeLocalTime = utcTime.ConvertFromUtc(exchangeHours.TimeZone);
+            if (!exchangeHours.IsDateOpen(exchangeLocalTime.Date)
+                || exchangeLocalTime < exchangeHours.GetLastDailyMarketClose(exchangeLocalTime.Date, false))
+            {
+                return exchangeHours.GetPreviousTradingDay(exchangeLocalTime.Date);
+            }
+
+            return exchangeLocalTime.Date;
         }
 
         private bool CanDownloadTradeFileForRequest(string symbol, DateTime date)

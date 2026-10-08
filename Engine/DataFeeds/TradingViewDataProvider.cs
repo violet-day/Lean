@@ -45,6 +45,7 @@ namespace QuantConnect.Lean.Engine.DataFeeds
         internal static IAlgorithm ActiveAlgorithm { get; set; }
 
         private static readonly AsyncLocal<TradingViewDataRequestKind> _currentRequestKind = new();
+        private static readonly AsyncLocal<DateTime?> _currentRequestEndTimeUtc = new();
 
         private static readonly Regex _tradeFileRegex = new(
             @"equity/(?<market>usa|china)/(?<resolution>minute|second)/(?<symbol>[^/]+)/(?<date>\d{8})_trade\.zip$",
@@ -80,9 +81,12 @@ namespace QuantConnect.Lean.Engine.DataFeeds
             return DownloadOnce(key, Download);
         }
 
-        internal static IEnumerator<T> CreateRequestKindEnumerator<T>(IEnumerator<T> enumerator, TradingViewDataRequestKind requestKind)
+        internal static IEnumerator<T> CreateRequestKindEnumerator<T>(
+            IEnumerator<T> enumerator,
+            TradingViewDataRequestKind requestKind,
+            DateTime? requestEndTimeUtc = null)
         {
-            return new RequestKindEnumerator<T>(enumerator, requestKind);
+            return new RequestKindEnumerator<T>(enumerator, requestKind, requestEndTimeUtc);
         }
 
         protected override bool NeedToDownload(string filePath)
@@ -101,7 +105,7 @@ namespace QuantConnect.Lean.Engine.DataFeeds
                 return !File.Exists(filePath);
             }
 
-            // daily：文件不存在，或文件过旧且已有新的完整交易日，才下载
+            // daily：有请求范围时按缓存覆盖水位判断；没有请求范围时保留 TTL 兜底
             var dailyFileMatch = _dailyFileRegex.Match(filePath);
             if (dailyFileMatch.Success)
             {
@@ -111,13 +115,41 @@ namespace QuantConnect.Lean.Engine.DataFeeds
 
                 if (!File.Exists(filePath))
                 {
-                    Log.Trace($"[Auto-DL] daily 文件不存在，需要下载: {symbol}，requestKind={_currentRequestKind.Value}");
+                    Log.Trace(
+                        $"[Auto-DL] daily 文件不存在，需要下载: symbol={symbol}，" +
+                        $"requestKind={_currentRequestKind.Value}，" +
+                        $"requestEndUtc={_currentRequestEndTimeUtc.Value:yyyy-MM-dd HH:mm:ss}");
                     return true;
                 }
 
                 var currentUtcTime = DateTime.UtcNow;
                 var fileModifiedUtcTime = File.GetLastWriteTimeUtc(filePath);
                 var age = currentUtcTime - fileModifiedUtcTime;
+
+                if (_currentRequestEndTimeUtc.Value.HasValue
+                    && MarketHoursDatabase.FromDataFolder().TryGetEntry(
+                        market,
+                        (Symbol)null,
+                        SecurityType.Equity,
+                        out var requestedMarketHoursEntry))
+                {
+                    var requiredCompletedTradingDay = GetRequiredDailyTradingDay(
+                        requestedMarketHoursEntry.ExchangeHours,
+                        currentUtcTime,
+                        _currentRequestEndTimeUtc.Value);
+                    var cachedThroughTradingDay = GetDailyFileCoverageEndDate(filePath);
+                    var cacheCoversRequest = cachedThroughTradingDay.HasValue
+                        && cachedThroughTradingDay.Value >= requiredCompletedTradingDay;
+                    Log.Trace(
+                        $"[Auto-DL] daily 覆盖判断: symbol={symbol}，" +
+                        $"requestKind={_currentRequestKind.Value}，" +
+                        $"requestEndUtc={_currentRequestEndTimeUtc.Value:yyyy-MM-dd HH:mm:ss}，" +
+                        $"requiredThrough={requiredCompletedTradingDay:yyyy-MM-dd}，" +
+                        $"cachedThrough={cachedThroughTradingDay:yyyy-MM-dd}，" +
+                        $"action={(cacheCoversRequest ? "使用缓存" : "下载")}");
+                    return !cacheCoversRequest;
+                }
+
                 if (age <= _dailyMaxAge)
                 {
                     Log.Trace($"[Auto-DL] daily 文件新鲜 ({age.TotalHours:F1}h)，跳过: {symbol}，requestKind={_currentRequestKind.Value}");
@@ -139,9 +171,10 @@ namespace QuantConnect.Lean.Engine.DataFeeds
                     var completedTradingDayAtFileWrite = GetLatestCompletedTradingDay(
                         marketHoursEntry.ExchangeHours,
                         fileModifiedUtcTime);
-                    var latestCompletedTradingDay = GetLatestCompletedTradingDay(
+                    var latestCompletedTradingDay = GetRequiredDailyTradingDay(
                         marketHoursEntry.ExchangeHours,
-                        currentUtcTime);
+                        currentUtcTime,
+                        _currentRequestEndTimeUtc.Value);
                     if (latestCompletedTradingDay <= completedTradingDayAtFileWrite)
                     {
                         Log.Trace($"[Auto-DL] daily 文件虽过旧 ({age.TotalHours:F1}h > {_dailyMaxAge.TotalHours}h)，但没有新的已完成交易日（仍为 {latestCompletedTradingDay:yyyy-MM-dd}），跳过: {symbol}，requestKind={_currentRequestKind.Value}");
@@ -173,6 +206,99 @@ namespace QuantConnect.Lean.Engine.DataFeeds
             }
 
             return exchangeLocalTime.Date;
+        }
+
+        internal static DateTime GetRequiredDailyTradingDay(
+            SecurityExchangeHours exchangeHours,
+            DateTime currentUtcTime,
+            DateTime? requestEndTimeUtc)
+        {
+            var requiredEndTimeUtc = requestEndTimeUtc.HasValue
+                && requestEndTimeUtc.Value < currentUtcTime
+                    ? requestEndTimeUtc.Value
+                    : currentUtcTime;
+            return GetLatestCompletedTradingDay(exchangeHours, requiredEndTimeUtc);
+        }
+
+        internal static DateTime? GetDailyFileCoverageEndDate(string filePath)
+        {
+            DateTime? persistedCoverageEndDate = null;
+            var coverageFilePath = filePath + ".coverage";
+            try
+            {
+                if (File.Exists(coverageFilePath))
+                {
+                    var coverageParts = File.ReadAllText(coverageFilePath).Trim().Split(',');
+                    if (coverageParts.Length == 2
+                        && long.TryParse(coverageParts[0], out var recordedFileModifiedUtcTicks)
+                        && recordedFileModifiedUtcTicks == File.GetLastWriteTimeUtc(filePath).Ticks
+                        && DateTime.TryParseExact(
+                            coverageParts[1],
+                            "yyyyMMdd",
+                            System.Globalization.CultureInfo.InvariantCulture,
+                            System.Globalization.DateTimeStyles.None,
+                            out var parsedCoverageEndDate))
+                    {
+                        persistedCoverageEndDate = parsedCoverageEndDate;
+                    }
+                }
+            }
+            catch (Exception exception)
+            {
+                Log.Trace(
+                    $"[Auto-DL] daily 覆盖水位文件读取失败: " +
+                    $"file={coverageFilePath}，error={exception.Message}");
+                persistedCoverageEndDate = null;
+            }
+
+            DateTime? latestDataDate = null;
+            try
+            {
+                using (var zipFile = ZipFile.Read(filePath))
+                {
+                    var dailyDataEntry = zipFile.Entries.FirstOrDefault(entry =>
+                        entry.FileName.EndsWith(".csv", StringComparison.OrdinalIgnoreCase));
+                    if (dailyDataEntry != null)
+                    {
+                        using var streamReader = new StreamReader(dailyDataEntry.OpenReader());
+                        string line;
+                        while ((line = streamReader.ReadLine()) != null)
+                        {
+                            if (line.Length >= 8
+                                && DateTime.TryParseExact(
+                                    line.Substring(0, 8),
+                                    "yyyyMMdd",
+                                    System.Globalization.CultureInfo.InvariantCulture,
+                                    System.Globalization.DateTimeStyles.None,
+                                    out var parsedDataDate)
+                                && (!latestDataDate.HasValue || parsedDataDate > latestDataDate.Value))
+                            {
+                                latestDataDate = parsedDataDate;
+                            }
+                        }
+                    }
+                }
+            }
+            catch (Exception exception)
+            {
+                Log.Trace(
+                    $"[Auto-DL] daily ZIP 覆盖日期读取失败: " +
+                    $"file={filePath}，error={exception.Message}");
+                latestDataDate = null;
+            }
+
+            if (!persistedCoverageEndDate.HasValue) return latestDataDate;
+            if (!latestDataDate.HasValue) return persistedCoverageEndDate;
+            return persistedCoverageEndDate.Value > latestDataDate.Value
+                ? persistedCoverageEndDate
+                : latestDataDate;
+        }
+
+        internal static void WriteDailyFileCoverageEndDate(string filePath, DateTime coverageEndDate)
+        {
+            File.WriteAllText(
+                filePath + ".coverage",
+                $"{File.GetLastWriteTimeUtc(filePath).Ticks},{coverageEndDate:yyyyMMdd}");
         }
 
         private bool CanDownloadTradeFileForRequest(string symbol, DateTime date)
@@ -239,7 +365,9 @@ namespace QuantConnect.Lean.Engine.DataFeeds
                 market     = dailyMatch.Groups["market"].Value.ToLowerInvariant();
                 symbol     = dailyMatch.Groups["symbol"].Value.ToUpperInvariant();
                 resolution = "daily";
-                date       = DateTime.UtcNow.ToString("yyyyMMdd");
+                date       = GetRequiredDailyTradingDay(market).ToString(
+                    "yyyyMMdd",
+                    System.Globalization.CultureInfo.InvariantCulture);
             }
             else return;
 
@@ -256,6 +384,26 @@ namespace QuantConnect.Lean.Engine.DataFeeds
                 {
                     Log.Trace($"{downloadLogPrefix} 完成 {symbol} {resolution} {date}");
                     WaitForDownloadedZipReady(filePath, symbol, resolution, date, downloadLogPrefix);
+                    if (dailyMatch.Success)
+                    {
+                        try
+                        {
+                            var coverageEndDate = DateTime.ParseExact(
+                                date,
+                                "yyyyMMdd",
+                                System.Globalization.CultureInfo.InvariantCulture);
+                            WriteDailyFileCoverageEndDate(filePath, coverageEndDate);
+                            Log.Trace(
+                                $"{downloadLogPrefix} daily 覆盖水位已记录: " +
+                                $"symbol={symbol}，coveredThrough={coverageEndDate:yyyy-MM-dd}");
+                        }
+                        catch (Exception exception)
+                        {
+                            Log.Error(
+                                $"{downloadLogPrefix} daily 覆盖水位记录失败: " +
+                                $"symbol={symbol}，date={date}，error={exception.Message}");
+                        }
+                    }
                 }
                 else
                 {
@@ -266,6 +414,27 @@ namespace QuantConnect.Lean.Engine.DataFeeds
             {
                 Log.Error($"{downloadLogPrefix} 请求失败 {symbol} {resolution} {date}: {ex.Message}");
             }
+        }
+
+        private static DateTime GetRequiredDailyTradingDay(string market)
+        {
+            var currentUtcTime = DateTime.UtcNow;
+            if (MarketHoursDatabase.FromDataFolder().TryGetEntry(
+                market,
+                (Symbol)null,
+                SecurityType.Equity,
+                out var marketHoursEntry))
+            {
+                return GetRequiredDailyTradingDay(
+                    marketHoursEntry.ExchangeHours,
+                    currentUtcTime,
+                    _currentRequestEndTimeUtc.Value);
+            }
+
+            var requestEndTimeUtc = _currentRequestEndTimeUtc.Value;
+            return requestEndTimeUtc.HasValue && requestEndTimeUtc.Value < currentUtcTime
+                ? requestEndTimeUtc.Value.Date
+                : currentUtcTime.Date;
         }
 
         private void WaitForDownloadedZipReady(string filePath, string symbol, string resolution, string date, string downloadLogPrefix)
@@ -335,11 +504,16 @@ namespace QuantConnect.Lean.Engine.DataFeeds
         {
             private readonly IEnumerator<T> _enumerator;
             private readonly TradingViewDataRequestKind _requestKind;
+            private readonly DateTime? _requestEndTimeUtc;
 
-            public RequestKindEnumerator(IEnumerator<T> enumerator, TradingViewDataRequestKind requestKind)
+            public RequestKindEnumerator(
+                IEnumerator<T> enumerator,
+                TradingViewDataRequestKind requestKind,
+                DateTime? requestEndTimeUtc)
             {
                 _enumerator = enumerator;
                 _requestKind = requestKind;
+                _requestEndTimeUtc = requestEndTimeUtc;
             }
 
             public T Current => _enumerator.Current;
@@ -349,7 +523,9 @@ namespace QuantConnect.Lean.Engine.DataFeeds
             public bool MoveNext()
             {
                 var previousRequestKind = _currentRequestKind.Value;
+                var previousRequestEndTimeUtc = _currentRequestEndTimeUtc.Value;
                 _currentRequestKind.Value = _requestKind;
+                _currentRequestEndTimeUtc.Value = _requestEndTimeUtc;
                 try
                 {
                     return _enumerator.MoveNext();
@@ -357,6 +533,7 @@ namespace QuantConnect.Lean.Engine.DataFeeds
                 finally
                 {
                     _currentRequestKind.Value = previousRequestKind;
+                    _currentRequestEndTimeUtc.Value = previousRequestEndTimeUtc;
                 }
             }
 

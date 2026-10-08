@@ -15,7 +15,9 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using Ionic.Zip;
 using NUnit.Framework;
 using QuantConnect.Lean.Engine.DataFeeds;
 using QuantConnect.Securities;
@@ -107,6 +109,66 @@ namespace QuantConnect.Tests.Engine.DataFeeds
             Assert.Less(
                 TradingViewDataProvider.GetLatestCompletedTradingDay(_exchangeHours, fileModifiedUtcTime),
                 TradingViewDataProvider.GetLatestCompletedTradingDay(_exchangeHours, currentUtcTime));
+        }
+
+        [Test]
+        public void HistoricalDailyRequestUsesRequestEndTimeInsteadOfCurrentTime()
+        {
+            var currentUtcTime = new DateTime(2026, 10, 8, 8, 0, 0, DateTimeKind.Utc);
+            var requestEndTimeUtc = new DateTime(2026, 8, 5, 3, 0, 0, DateTimeKind.Utc);
+
+            Assert.AreEqual(
+                new DateTime(2026, 8, 4),
+                TradingViewDataProvider.GetRequiredDailyTradingDay(
+                    _exchangeHours,
+                    currentUtcTime,
+                    requestEndTimeUtc));
+        }
+
+        [Test]
+        public void OpenEndedDailyRequestDoesNotAdvancePastCurrentTime()
+        {
+            var currentUtcTime = new DateTime(2026, 10, 8, 8, 0, 0, DateTimeKind.Utc);
+
+            Assert.AreEqual(
+                new DateTime(2026, 10, 8),
+                TradingViewDataProvider.GetRequiredDailyTradingDay(
+                    _exchangeHours,
+                    currentUtcTime,
+                    DateTime.MaxValue));
+        }
+
+        [Test]
+        public void DailyFileCoverageUsesLatestDataDateAndPersistedQueryWatermark()
+        {
+            var temporaryDirectory = Directory.CreateTempSubdirectory();
+            try
+            {
+                var dailyFilePath = Path.Combine(temporaryDirectory.FullName, "600176.zip");
+                using (var zipFile = new ZipFile())
+                {
+                    zipFile.AddEntry(
+                        "600176.csv",
+                        "20260929 00:00,1,1,1,1,1\n20260930 00:00,1,1,1,1,1\n");
+                    zipFile.Save(dailyFilePath);
+                }
+
+                Assert.AreEqual(
+                    new DateTime(2026, 9, 30),
+                    TradingViewDataProvider.GetDailyFileCoverageEndDate(dailyFilePath));
+
+                TradingViewDataProvider.WriteDailyFileCoverageEndDate(
+                    dailyFilePath,
+                    new DateTime(2026, 10, 8));
+
+                Assert.AreEqual(
+                    new DateTime(2026, 10, 8),
+                    TradingViewDataProvider.GetDailyFileCoverageEndDate(dailyFilePath));
+            }
+            finally
+            {
+                temporaryDirectory.Delete(true);
+            }
         }
     }
 }

@@ -1,11 +1,11 @@
 /*
- * TradingViewDataProvider — auto-downloads missing equity trade data
+ * TradingViewDataProvider — auto-downloads missing equity and index trade data
  * by calling a local HTTP server on the host machine. The server routes
  * USA data to TradingView and China data to QMT.
  *
  * Triggers for:
- *   minute/second — equity/{usa|china}/{resolution}/{symbol}/{YYYYMMDD}_trade.zip  (file missing)
- *   daily         — equity/{usa|china}/daily/{symbol}.zip  (file missing OR older than max-age)
+ *   minute/second — {equity|index}/{market}/{resolution}/{symbol}/{YYYYMMDD}_trade.zip  (file missing)
+ *   daily         — {equity|index}/{market}/daily/{symbol}.zip  (file missing OR older than max-age)
  *
  * Skips silently for: _quote.zip, _openinterest.zip, map files, etc.
  *
@@ -48,11 +48,11 @@ namespace QuantConnect.Lean.Engine.DataFeeds
         private static readonly AsyncLocal<DateTime?> _currentRequestEndTimeUtc = new();
 
         private static readonly Regex _tradeFileRegex = new(
-            @"equity/(?<market>usa|china)/(?<resolution>minute|second)/(?<symbol>[^/]+)/(?<date>\d{8})_trade\.zip$",
+            @"(?<securityType>equity|index)/(?<market>usa|china)/(?<resolution>minute|second)/(?<symbol>[^/]+)/(?<date>\d{8})_trade\.zip$",
             RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
         private static readonly Regex _dailyFileRegex = new(
-            @"equity/(?<market>usa|china)/daily/(?<symbol>[^/]+)\.zip$",
+            @"(?<securityType>equity|index)/(?<market>usa|china)/daily/(?<symbol>[^/]+)\.zip$",
             RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
         private static readonly HttpClient _httpClient = new HttpClient
@@ -76,9 +76,47 @@ namespace QuantConnect.Lean.Engine.DataFeeds
 
         public override Stream Fetch(string key)
         {
-            if ((_tradeFileRegex.IsMatch(key) || _dailyFileRegex.IsMatch(key)) && !File.Exists(key))
+            if (TryParseDownloadPath(key, out _, out _, out _, out _, out _) && !File.Exists(key))
                 Log.Trace($"[Auto-DL] 本地缺失: {key}，requestKind={_currentRequestKind.Value}");
             return DownloadOnce(key, Download);
+        }
+
+        internal static bool TryParseDownloadPath(
+            string filePath,
+            out string securityType,
+            out string market,
+            out string symbol,
+            out string resolution,
+            out string date)
+        {
+            var fileMatch = _tradeFileRegex.Match(filePath);
+            if (fileMatch.Success)
+            {
+                securityType = fileMatch.Groups["securityType"].Value.ToLowerInvariant();
+                market = fileMatch.Groups["market"].Value.ToLowerInvariant();
+                symbol = fileMatch.Groups["symbol"].Value.ToUpperInvariant();
+                resolution = fileMatch.Groups["resolution"].Value.ToLowerInvariant();
+                date = fileMatch.Groups["date"].Value;
+                return true;
+            }
+
+            fileMatch = _dailyFileRegex.Match(filePath);
+            if (fileMatch.Success)
+            {
+                securityType = fileMatch.Groups["securityType"].Value.ToLowerInvariant();
+                market = fileMatch.Groups["market"].Value.ToLowerInvariant();
+                symbol = fileMatch.Groups["symbol"].Value.ToUpperInvariant();
+                resolution = "daily";
+                date = null;
+                return true;
+            }
+
+            securityType = null;
+            market = null;
+            symbol = null;
+            resolution = null;
+            date = null;
+            return false;
         }
 
         internal static IEnumerator<T> CreateRequestKindEnumerator<T>(
@@ -109,6 +147,10 @@ namespace QuantConnect.Lean.Engine.DataFeeds
             var dailyFileMatch = _dailyFileRegex.Match(filePath);
             if (dailyFileMatch.Success)
             {
+                var securityType = dailyFileMatch.Groups["securityType"].Value.ToLowerInvariant();
+                var leanSecurityType = securityType == "index"
+                    ? SecurityType.Index
+                    : SecurityType.Equity;
                 var market = dailyFileMatch.Groups["market"].Value.ToLowerInvariant();
                 var symbol = dailyFileMatch.Groups["symbol"].Value;
                 if (!CanDownloadForRequest(symbol)) return false;
@@ -130,7 +172,7 @@ namespace QuantConnect.Lean.Engine.DataFeeds
                     && MarketHoursDatabase.FromDataFolder().TryGetEntry(
                         market,
                         (Symbol)null,
-                        SecurityType.Equity,
+                        leanSecurityType,
                         out var requestedMarketHoursEntry))
                 {
                     var requiredCompletedTradingDay = GetRequiredDailyTradingDay(
@@ -161,7 +203,7 @@ namespace QuantConnect.Lean.Engine.DataFeeds
                     if (!MarketHoursDatabase.FromDataFolder().TryGetEntry(
                         market,
                         (Symbol)null,
-                        SecurityType.Equity,
+                        leanSecurityType,
                         out var marketHoursEntry))
                     {
                         Log.Trace($"[Auto-DL] daily 文件过旧 ({age.TotalHours:F1}h > {_dailyMaxAge.TotalHours}h)，{market} 交易日历不可用，按 TTL 重新下载: {symbol}，requestKind={_currentRequestKind.Value}");
@@ -348,35 +390,32 @@ namespace QuantConnect.Lean.Engine.DataFeeds
 
         private void Download(string filePath)
         {
-            string market, symbol, resolution, date;
+            if (!TryParseDownloadPath(
+                filePath,
+                out var securityType,
+                out var market,
+                out var symbol,
+                out var resolution,
+                out var date)) return;
 
-            var minuteMatch = _tradeFileRegex.Match(filePath);
-            var dailyMatch  = _dailyFileRegex.Match(filePath);
-
-            if (minuteMatch.Success)
+            var isDaily = date == null;
+            if (isDaily)
             {
-                market     = minuteMatch.Groups["market"].Value.ToLowerInvariant();
-                symbol     = minuteMatch.Groups["symbol"].Value.ToUpperInvariant();
-                resolution = minuteMatch.Groups["resolution"].Value.ToLowerInvariant();
-                date       = minuteMatch.Groups["date"].Value;
-            }
-            else if (dailyMatch.Success)
-            {
-                market     = dailyMatch.Groups["market"].Value.ToLowerInvariant();
-                symbol     = dailyMatch.Groups["symbol"].Value.ToUpperInvariant();
-                resolution = "daily";
-                date       = GetRequiredDailyTradingDay(market).ToString(
+                var leanSecurityType = securityType == "index"
+                    ? SecurityType.Index
+                    : SecurityType.Equity;
+                date = GetRequiredDailyTradingDay(market, leanSecurityType).ToString(
                     "yyyyMMdd",
                     System.Globalization.CultureInfo.InvariantCulture);
             }
-            else return;
 
             var downloadLogPrefix = market == "china" ? "[QMT-DL]" : "[TradingView-DL]";
-            Log.Trace($"{downloadLogPrefix} 开始下载 {symbol} {resolution} {date} ...");
+            Log.Trace($"{downloadLogPrefix} 开始下载 {securityType} {symbol} {resolution} {date} ...");
 
             try
             {
-                var url = $"{_serverUrl}/download/{symbol}/{resolution}/{date}?market={market}";
+                var url = $"{_serverUrl}/download/{Uri.EscapeDataString(symbol)}/{resolution}/{date}" +
+                    $"?market={Uri.EscapeDataString(market)}&security_type={Uri.EscapeDataString(securityType)}";
                 var response = _httpClient.GetAsync(url).GetAwaiter().GetResult();
                 var body = response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
 
@@ -384,7 +423,7 @@ namespace QuantConnect.Lean.Engine.DataFeeds
                 {
                     Log.Trace($"{downloadLogPrefix} 完成 {symbol} {resolution} {date}");
                     WaitForDownloadedZipReady(filePath, symbol, resolution, date, downloadLogPrefix);
-                    if (dailyMatch.Success)
+                    if (isDaily)
                     {
                         try
                         {
@@ -416,13 +455,13 @@ namespace QuantConnect.Lean.Engine.DataFeeds
             }
         }
 
-        private static DateTime GetRequiredDailyTradingDay(string market)
+        private static DateTime GetRequiredDailyTradingDay(string market, SecurityType securityType)
         {
             var currentUtcTime = DateTime.UtcNow;
             if (MarketHoursDatabase.FromDataFolder().TryGetEntry(
                 market,
                 (Symbol)null,
-                SecurityType.Equity,
+                securityType,
                 out var marketHoursEntry))
             {
                 return GetRequiredDailyTradingDay(

@@ -64,6 +64,47 @@ namespace QuantConnect.Tests.Engine.DataFeeds
                 new Dictionary<DateTime, TimeSpan>());
         }
 
+        [TestCase("/Lean/Data/equity/usa/minute/spy/20261106_trade.zip", "equity", "usa", "SPY", "minute", "20261106")]
+        [TestCase("/Lean/Data/index/usa/second/spx/20261106_trade.zip", "index", "usa", "SPX", "second", "20261106")]
+        public void ParsesIntradayDownloadPath(
+            string filePath,
+            string expectedSecurityType,
+            string expectedMarket,
+            string expectedSymbol,
+            string expectedResolution,
+            string expectedDate)
+        {
+            Assert.IsTrue(TradingViewDataProvider.TryParseDownloadPath(
+                filePath,
+                out var securityType,
+                out var market,
+                out var symbol,
+                out var resolution,
+                out var date));
+            Assert.AreEqual(expectedSecurityType, securityType);
+            Assert.AreEqual(expectedMarket, market);
+            Assert.AreEqual(expectedSymbol, symbol);
+            Assert.AreEqual(expectedResolution, resolution);
+            Assert.AreEqual(expectedDate, date);
+        }
+
+        [Test]
+        public void ParsesIndexDailyDownloadPath()
+        {
+            Assert.IsTrue(TradingViewDataProvider.TryParseDownloadPath(
+                "/Lean/Data/index/usa/daily/spx.zip",
+                out var securityType,
+                out var market,
+                out var symbol,
+                out var resolution,
+                out var date));
+            Assert.AreEqual("index", securityType);
+            Assert.AreEqual("usa", market);
+            Assert.AreEqual("SPX", symbol);
+            Assert.AreEqual("daily", resolution);
+            Assert.IsNull(date);
+        }
+
         [Test]
         public void HolidayDoesNotAdvanceCompletedTradingDay()
         {

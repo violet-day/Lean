@@ -72,6 +72,21 @@ namespace QuantConnect.Tests.Common.Securities.Options
             Assert.IsFalse(OptionSymbol.IsOptionContractExpired(symbol, new DateTime(2022, 03, 11)));
         }
 
+        [Test]
+        public void PmSettledIndexOptionExpiresAtSettlementTime()
+        {
+            var expiry = new DateTime(2026, 10, 13);
+            var symbol = Symbol.CreateOption(Symbols.SPX, "SPXW", Market.USA, OptionStyle.European,
+                OptionRight.Call, 7800m, expiry);
+            var exchangeHours = MarketHoursDatabase.FromDataFolder().GetExchangeHours(
+                Market.USA, symbol, SecurityType.IndexOption);
+            var settlementTimeUtc = OptionSymbol.GetSettlementDateTime(symbol)
+                .ConvertToUtc(exchangeHours.TimeZone);
+
+            Assert.IsFalse(OptionSymbol.IsOptionContractExpired(symbol, settlementTimeUtc.AddTicks(-1)));
+            Assert.IsTrue(OptionSymbol.IsOptionContractExpired(symbol, settlementTimeUtc));
+        }
+
         private static IEnumerable<TestCaseData> ExpirationDateTimeTestCases()
         {
             var equityOption = Symbols.SPY_C_192_Feb19_2016;

@@ -98,6 +98,14 @@ namespace QuantConnect.Lean.Engine.TransactionHandlers
         }
 
         /// <summary>
+        /// Processes expiry settlement after algorithms have consumed their closing bars
+        /// </summary>
+        public override void ProcessSynchronousEventsAfterConsolidators()
+        {
+            _brokerage.ProcessExpiredPmSettledIndexOptions();
+        }
+
+        /// <summary>
         /// For backtesting we will submit the order ourselves
         /// </summary>
         /// <param name="ticket">The <see cref="OrderTicket"/> expecting to be submitted</param>

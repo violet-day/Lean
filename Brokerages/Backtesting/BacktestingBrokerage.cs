@@ -240,7 +240,6 @@ namespace QuantConnect.Brokerages.Backtesting
         /// </summary>
         public virtual void Scan()
         {
-            ProcessExpiredPmSettledIndexOptions();
             ProcessAssignmentOrders();
 
             lock (_needsScanLock)
@@ -470,7 +469,7 @@ namespace QuantConnect.Brokerages.Backtesting
         /// This lets algorithms process the closing bar and perform their own expiry accounting
         /// before the settlement notification, while avoiding the following-date delisting event.
         /// </summary>
-        private void ProcessExpiredPmSettledIndexOptions()
+        public void ProcessExpiredPmSettledIndexOptions()
         {
             foreach (var option in Algorithm.Securities.Values
                 .Where(security => security.Symbol.SecurityType == SecurityType.IndexOption

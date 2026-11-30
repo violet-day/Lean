@@ -183,13 +183,10 @@ namespace QuantConnect.Securities.Option
         /// <returns>True if the option contract is expired at the specified time, false otherwise</returns>
         public static bool IsOptionContractExpired(Symbol symbol, DateTime currentTimeUtc)
         {
-            if (TryGetExpirationDateTime(symbol, out _, out var exchangeHours))
+            if (TryGetExpirationDateTime(symbol, out var expiryTime, out var exchangeHours))
             {
                 var currentTime = currentTimeUtc.ConvertFromUtc(exchangeHours.TimeZone);
-                // Index option settlement can precede the exchange's regular option close.
-                // Use the contract's effective settlement time so PM-settled 0DTE contracts
-                // are treated as expired when their settlement notification is emitted.
-                return currentTime >= GetSettlementDateTime(symbol);
+                return currentTime >= expiryTime;
             }
 
             return false;

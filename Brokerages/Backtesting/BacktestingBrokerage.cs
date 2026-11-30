@@ -466,9 +466,9 @@ namespace QuantConnect.Brokerages.Backtesting
         }
 
         /// <summary>
-        /// Settles invested PM-settled index options as soon as their settlement time is reached.
-        /// The regular delisting event is emitted on the following date, which is too late for a
-        /// backtest ending on the expiration date.
+        /// Settles invested PM-settled index options at the contract's expiry close.
+        /// This lets algorithms process the closing bar and perform their own expiry accounting
+        /// before the settlement notification, while avoiding the following-date delisting event.
         /// </summary>
         private void ProcessExpiredPmSettledIndexOptions()
         {
@@ -477,7 +477,7 @@ namespace QuantConnect.Brokerages.Backtesting
                     && security.Holdings.Invested
                     && !IndexOptionSymbol.IsAMSettled(security.Symbol))
                 .Cast<Option>()
-                .Where(option => option.LocalTime >= OptionSymbol.GetSettlementDateTime(option.Symbol))
+                .Where(option => OptionSymbol.IsOptionContractExpired(option.Symbol, Algorithm.UtcTime))
                 .OrderBy(option => option.Symbol.ID.Symbol))
             {
                 if (!_notifiedExpiredOptionSymbols.Add(option.Symbol))
@@ -490,7 +490,7 @@ namespace QuantConnect.Brokerages.Backtesting
                 var settlementTime = OptionSymbol.GetSettlementDateTime(option.Symbol);
 
                 Log.Trace($"BacktestingBrokerage.ProcessExpiredPmSettledIndexOptions(): " +
-                    $"settling {option.Symbol.Value} at {option.LocalTime}, settlement time: {settlementTime}, " +
+                    $"settling {option.Symbol.Value} at expiry close {option.LocalTime}, settlement time: {settlementTime}, " +
                     $"holdings: {option.Holdings.Quantity}, underlying: {option.Underlying.Close}, " +
                     $"canceled open orders: {canceledOrderTickets.Count}");
 

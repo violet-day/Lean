@@ -28,7 +28,7 @@ namespace QuantConnect.Tests.Common.Util
         {
             var slim = new ReaderWriterLockSlim();
 
-            slim.Read();
+            var token = slim.Read();
 
             Assert.IsTrue(slim.IsReadLockHeld);
             slim.ExitReadLock();
@@ -52,7 +52,7 @@ namespace QuantConnect.Tests.Common.Util
         {
             var slim = new ReaderWriterLockSlim();
 
-            slim.Write();
+            var token = slim.Write();
             Assert.IsTrue(slim.IsWriteLockHeld);
             slim.ExitWriteLock();
 

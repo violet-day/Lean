@@ -40,7 +40,7 @@ namespace QuantConnect.Algorithm.CSharp
 
             SetSecurityInitializer(x => x.SetMarketPrice(GetLastKnownPrice(x)));
 
-            AddEquity("GOOG");
+            var equity = AddEquity("GOOG");
             var option = AddOption("GOOG");
             _optionSymbol = option.Symbol;
 

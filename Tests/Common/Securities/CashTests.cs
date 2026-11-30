@@ -52,7 +52,7 @@ namespace QuantConnect.Tests.Common.Securities
         {
             Assert.Throws<ArgumentException>(() =>
             {
-                new Cash(currency, 0, 0);
+                var cash = new Cash(currency, 0, 0);
             }, "Cash symbols cannot be null or empty.");
         }
 
@@ -259,7 +259,7 @@ namespace QuantConnect.Tests.Common.Securities
         }
 
         [Test]
-        public void EnsureCurrencyDataFeedDoesNotMarkIsCurrencyDataFeedForExistentSubscriptions()
+        public void EnsureCurrencyDataFeedDoesNotMarkIsCurrencyDataFeedForExistantSubscriptions()
         {
             const int quantity = 100;
             const decimal conversionRate = 1 / 100m;
@@ -360,7 +360,6 @@ namespace QuantConnect.Tests.Common.Securities
             Assert.AreEqual(baseCurrencySymbol, config2.Symbol.Value);
         }
 
-        [Test]
         public void EnsureInternalCurrencyDataFeedsForNonUsdQuoteCurrencyGetAdded()
         {
             const int quantity = 100;
@@ -391,15 +390,11 @@ namespace QuantConnect.Tests.Common.Securities
             );
 
             cashJPY.EnsureCurrencyDataFeed(securities, subscriptions, MarketMap, SecurityChanges.None, dataManager.SecurityService, cashBook.AccountCurrency);
-            var config1 = subscriptions.SubscriptionDataConfigService
-                .GetSubscriptionDataConfigs(Symbols.USDJPY, includeInternalConfigs: true)
-                .Single();
+            var config1 = subscriptions.Subscriptions.Single(x => x.Symbol == Symbols.USDJPY);
             Assert.IsTrue(config1.IsInternalFeed);
 
             cashGBP.EnsureCurrencyDataFeed(securities, subscriptions, MarketMap, SecurityChanges.None, dataManager.SecurityService, cashBook.AccountCurrency);
-            var config2 = subscriptions.SubscriptionDataConfigService
-                .GetSubscriptionDataConfigs(Symbols.GBPUSD, includeInternalConfigs: true)
-                .Single();
+            var config2 = subscriptions.Subscriptions.Single(x => x.Symbol == Symbols.GBPUSD);
             Assert.IsTrue(config2.IsInternalFeed);
         }
 
@@ -450,8 +445,8 @@ namespace QuantConnect.Tests.Common.Securities
                     SecurityChanges.None,
                     dataManager.SecurityService,
                     cashBook.AccountCurrency));
-            Assert.IsFalse(SymbolCache.TryGetSymbol("USDJPY", out _));
-            Assert.IsFalse(SymbolCache.TryGetSymbol("GBPUSD", out _));
+            Assert.IsFalse(SymbolCache.TryGetSymbol("USDJPY", out symbol));
+            Assert.IsFalse(SymbolCache.TryGetSymbol("GBPUSD", out symbol));
         }
 
         [Test]

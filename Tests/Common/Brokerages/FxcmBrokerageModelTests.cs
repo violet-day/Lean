@@ -46,7 +46,8 @@ namespace QuantConnect.Tests.Common.Brokerages
 
             var model = new FxcmBrokerageModel();
 
-            Assert.AreEqual(isValid, model.CanSubmitOrder(security, order, out _));
+            BrokerageMessageEvent messageEvent;
+            Assert.AreEqual(isValid, model.CanSubmitOrder(security, order, out messageEvent));
         }
 
         private Security CreateSecurity(Symbol symbol)

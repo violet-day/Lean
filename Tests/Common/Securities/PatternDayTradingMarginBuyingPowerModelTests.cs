@@ -208,7 +208,7 @@ namespace QuantConnect.Tests.Common.Securities
         }
 
         [Test]
-        public void VerifyMaintenanceMargin()
+        public void VerifyMaintenaceMargin()
         {
             var model = GetModel();
 

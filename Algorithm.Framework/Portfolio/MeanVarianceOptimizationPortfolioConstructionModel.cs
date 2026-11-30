@@ -298,7 +298,8 @@ namespace QuantConnect.Algorithm.Framework.Portfolio
             // clean up data for removed securities
             foreach (var removed in changes.RemovedSecurities)
             {
-                if (_symbolDataDict.TryGetValue(removed.Symbol, out _))
+                ReturnsSymbolData data;
+                if (_symbolDataDict.TryGetValue(removed.Symbol, out data))
                 {
                     _symbolDataDict.Remove(removed.Symbol);
                 }

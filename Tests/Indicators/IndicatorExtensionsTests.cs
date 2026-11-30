@@ -546,7 +546,7 @@ namespace QuantConnect.Tests.Indicators
         }
 
         [Test]
-        public void OverDividesLeftAndConstant_Py()
+        public void OverDivdesLeftAndConstant_Py()
         {
             using (Py.GIL())
             {
@@ -632,7 +632,7 @@ namespace QuantConnect.Tests.Indicators
         }
 
         [Test]
-        public void MinusSubtractsLeftAndRight_Py()
+        public void MinusSubstractsLeftAndRight_Py()
         {
             using (Py.GIL())
             {

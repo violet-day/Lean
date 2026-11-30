@@ -204,21 +204,18 @@ namespace QuantConnect
         {
             try
             {
-                if (!overrideEntry && File.Exists(path))
-                {
-                    // check without opening the archive in update mode, disposing an unchanged update archive can rewrite the file
-                    using var readStream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None);
-                    using var readArchive = new ZipArchive(readStream, ZipArchiveMode.Read, leaveOpen: false);
-                    if (readArchive.GetEntry(entry) != null)
-                    {
-                        return false;
-                    }
-                }
-
                 using var fs = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
                 using var archive = new ZipArchive(fs, ZipArchiveMode.Update, leaveOpen: false);
 
-                archive.GetEntry(entry)?.Delete();
+                var existing = archive.GetEntry(entry);
+                if (existing != null)
+                {
+                    if (!overrideEntry)
+                    {
+                        return false;
+                    }
+                    existing.Delete();
+                }
 
                 var zipEntry = archive.CreateEntry(entry, CompressionLevel.Optimal);
 
@@ -364,7 +361,7 @@ namespace QuantConnect
         /// <param name="data">The file contents in bytes to be zipped</param>
         /// <param name="mode">The archive mode</param>
         /// <param name="compressionLevel">The desired compression level</param>
-        /// <param name="leaveStreamOpen">True to leave the target stream open</param>
+        /// <param name="leaveStreamOpen">True to leave the taget stream open</param>
         /// <returns>The zipped file as a byte array</returns>
         public static async Task ZipStreamsAsync(Stream target, IEnumerable<KeyValuePair<string, Stream>> data, ZipArchiveMode? mode = null,
             CompressionLevel? compressionLevel = null, bool leaveStreamOpen = false)
@@ -706,11 +703,11 @@ namespace QuantConnect
         /// a key of the zip entry name and the value of the zip entry's file lines</returns>
         public static IEnumerable<KeyValuePair<string, List<string>>> Unzip(Stream stream)
         {
-            using (var zip = new ZipArchive(stream, ZipArchiveMode.Read))
+            using (var zip = ZipFile.Read(stream))
             {
-                foreach (var entry in zip.Entries)
+                foreach (var entry in zip)
                 {
-                    yield return new KeyValuePair<string, List<string>>(entry.FullName, ReadZipEntry(entry));
+                    yield return new KeyValuePair<string, List<string>>(entry.FileName, ReadZipEntry(entry));
                 }
             }
         }
@@ -741,11 +738,12 @@ namespace QuantConnect
 
         private static IEnumerable<KeyValuePair<string, List<string>>> ReadLinesImpl(string filename, bool firstEntryOnly = false)
         {
-            using (var zip = new ZipArchive(File.OpenRead(filename), ZipArchiveMode.Read))
+            using (var zip = ZipFile.Read(filename))
             {
-                foreach (var entry in zip.Entries)
+                for (var i = 0; i < zip.Count; i++)
                 {
-                    yield return new KeyValuePair<string, List<string>>(entry.FullName, ReadZipEntry(entry));
+                    var entry = zip[i];
+                    yield return new KeyValuePair<string, List<string>>(entry.FileName, ReadZipEntry(entry));
                     if (firstEntryOnly)
                     {
                         yield break;
@@ -754,10 +752,10 @@ namespace QuantConnect
             }
         }
 
-        private static List<string> ReadZipEntry(ZipArchiveEntry entry)
+        private static List<string> ReadZipEntry(Ionic.Zip.ZipEntry entry)
         {
             var result = new List<string>();
-            using var entryReader = new StreamReader(entry.Open());
+            using var entryReader = new StreamReader(entry.OpenReader());
             var line = entryReader.ReadLine();
             while (line != null)
             {
@@ -908,7 +906,7 @@ namespace QuantConnect
             catch
             {
                 // lets catch the exception just to log some information about the zip file
-                Log.Error($"Compression.UnzipToFolder(): Failure: outFolder: {outFolder} - zip bytes: {dataStream.Length} - files: {string.Join(",", files)}");
+                Log.Error($"Compression.UnzipToFolder(): Failure: outFolder: {outFolder} - files: {string.Join(",", files)}");
                 throw;
             }
             return files;

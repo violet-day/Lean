@@ -45,7 +45,7 @@ namespace QuantConnect
             }
 
             var timeProvider = RealTimeProvider.Instance;
-            isolatorLimitProvider.Consume(timeProvider, () => scheduledEvent.Scan(scanTimeUtc), timeMonitor, scheduledEvent.Name);
+            isolatorLimitProvider.Consume(timeProvider, () => scheduledEvent.Scan(scanTimeUtc), timeMonitor);
         }
 
         /// <summary>
@@ -63,15 +63,13 @@ namespace QuantConnect
             this IIsolatorLimitResultProvider isolatorLimitProvider,
             ITimeProvider timeProvider,
             Action code,
-            TimeMonitor timeMonitor,
-            string name = null
+            TimeMonitor timeMonitor
             )
         {
             var consumer = new TimeConsumer
             {
                 IsolatorLimitProvider = isolatorLimitProvider,
-                TimeProvider = timeProvider,
-                Name = name
+                TimeProvider = timeProvider
             };
             timeMonitor.Add(consumer);
             code();

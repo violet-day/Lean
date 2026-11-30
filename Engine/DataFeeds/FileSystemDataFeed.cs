@@ -51,7 +51,7 @@ namespace QuantConnect.Lean.Engine.DataFeeds
         private SubscriptionDataReaderSubscriptionEnumeratorFactory _subscriptionFactory;
 
         /// <summary>
-        /// Flag indicating the handler thread is completely finished and ready to dispose.
+        /// Flag indicating the hander thread is completely finished and ready to dispose.
         /// </summary>
         public bool IsActive { get; private set; }
 
@@ -179,9 +179,9 @@ namespace QuantConnect.Lean.Engine.DataFeeds
         protected IEnumerator<BaseData> CreateUniverseEnumerator(SubscriptionRequest request)
         {
             ISubscriptionEnumeratorFactory factory = _subscriptionFactory;
-            if (request.Universe.TryGetUniverse(out ITimeTriggeredUniverse timeTriggeredUniverse))
+            if (request.Universe is ITimeTriggeredUniverse)
             {
-                factory = new TimeTriggeredUniverseSubscriptionEnumeratorFactory(timeTriggeredUniverse, _marketHoursDatabase);
+                factory = new TimeTriggeredUniverseSubscriptionEnumeratorFactory(request.Universe as ITimeTriggeredUniverse, _marketHoursDatabase);
             }
             else if (request.Configuration.Type == typeof(FundamentalUniverse))
             {

@@ -79,7 +79,7 @@ namespace QuantConnect.Algorithm.CSharp
             {
                 if (!Portfolio.Invested)
                 {
-                    MarketOrder(NiftyETF, 1);
+                    var marketTicket = MarketOrder(NiftyETF, 1);
                 }
             }
             else

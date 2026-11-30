@@ -126,7 +126,8 @@ namespace QuantConnect.Data.UniverseSelection
             // we update member reference in this case
             if (Securities.Any(x => x.Value.Security == security))
             {
-                Securities.TryRemove(security.Symbol, out _);
+                Member member;
+                Securities.TryRemove(security.Symbol, out member);
             }
 
             return Securities.TryAdd(security.Symbol, new Member(utcTime, security, isInternal));

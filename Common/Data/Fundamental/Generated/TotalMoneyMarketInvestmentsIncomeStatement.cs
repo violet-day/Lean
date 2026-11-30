@@ -1,4 +1,4 @@
-﻿/*
+/*
  * QUANTCONNECT.COM - Democratizing Finance, Empowering Individuals.
  * Lean Algorithmic Trading Engine v2.0. Copyright 2023 QuantConnect Corporation.
  *
@@ -24,7 +24,7 @@ using QuantConnect.Data.UniverseSelection;
 namespace QuantConnect.Data.Fundamental
 {
     /// <summary>
-    /// Treasury bills and other eligible bills: short term government backed obligations maturing within one year.
+    /// The sum of the money market investments held by a bank's depositors, which are FDIC insured.
     /// </summary>
     public class TotalMoneyMarketInvestmentsIncomeStatement : MultiPeriodField
     {
@@ -37,9 +37,7 @@ namespace QuantConnect.Data.Fundamental
         /// Gets/sets the OneMonth period value for the field
         /// </summary>
         [JsonProperty("1M")]
-        [Obsolete("TotalMoneyMarketInvestments.OneMonth was retired by Morningstar in 2026; use TotalMoneyMarketInvestments.ThreeMonths (also available: TwelveMonths).")]
-        [JsonIgnore]
-        public double OneMonth => throw new NotSupportedException("TotalMoneyMarketInvestments.OneMonth was retired by Morningstar in 2026; use TotalMoneyMarketInvestments.ThreeMonths (also available: TwelveMonths).");
+        public double OneMonth => FundamentalService.Get<double>(TimeProvider.GetUtcNow(), SecurityIdentifier, FundamentalProperty.FinancialStatements_IncomeStatement_TotalMoneyMarketInvestments_OneMonth);
 
         /// <summary>
         /// Gets/sets the ThreeMonths period value for the field
@@ -51,17 +49,13 @@ namespace QuantConnect.Data.Fundamental
         /// Gets/sets the SixMonths period value for the field
         /// </summary>
         [JsonProperty("6M")]
-        [Obsolete("TotalMoneyMarketInvestments.SixMonths was retired by Morningstar in 2026; use TotalMoneyMarketInvestments.ThreeMonths (also available: TwelveMonths).")]
-        [JsonIgnore]
-        public double SixMonths => throw new NotSupportedException("TotalMoneyMarketInvestments.SixMonths was retired by Morningstar in 2026; use TotalMoneyMarketInvestments.ThreeMonths (also available: TwelveMonths).");
+        public double SixMonths => FundamentalService.Get<double>(TimeProvider.GetUtcNow(), SecurityIdentifier, FundamentalProperty.FinancialStatements_IncomeStatement_TotalMoneyMarketInvestments_SixMonths);
 
         /// <summary>
         /// Gets/sets the NineMonths period value for the field
         /// </summary>
         [JsonProperty("9M")]
-        [Obsolete("TotalMoneyMarketInvestments.NineMonths was retired by Morningstar in 2026; use TotalMoneyMarketInvestments.ThreeMonths (also available: TwelveMonths).")]
-        [JsonIgnore]
-        public double NineMonths => throw new NotSupportedException("TotalMoneyMarketInvestments.NineMonths was retired by Morningstar in 2026; use TotalMoneyMarketInvestments.ThreeMonths (also available: TwelveMonths).");
+        public double NineMonths => FundamentalService.Get<double>(TimeProvider.GetUtcNow(), SecurityIdentifier, FundamentalProperty.FinancialStatements_IncomeStatement_TotalMoneyMarketInvestments_NineMonths);
 
         /// <summary>
         /// Gets/sets the TwelveMonths period value for the field
@@ -97,7 +91,7 @@ namespace QuantConnect.Data.Fundamental
         public override IReadOnlyDictionary<string, double> GetPeriodValues()
         {
             var result = new Dictionary<string, double>();
-            foreach (var kvp in new[] { new Tuple<string, double>("3M",ThreeMonths), new Tuple<string, double>("12M",TwelveMonths) })
+            foreach (var kvp in new[] { new Tuple<string, double>("1M",OneMonth), new Tuple<string, double>("3M",ThreeMonths), new Tuple<string, double>("6M",SixMonths), new Tuple<string, double>("9M",NineMonths), new Tuple<string, double>("12M",TwelveMonths) })
             {
                 if(!BaseFundamentalDataProvider.IsNone(typeof(double), kvp.Item2))
                 {

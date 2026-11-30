@@ -60,7 +60,7 @@ namespace QuantConnect.Tests.Python
             [Test]
             public void SettlementModelPythonWrapperWorks()
             {
-                AlgorithmRunner.RunLocalBacktest("CustomSettlementModelRegressionAlgorithm",
+                var results = AlgorithmRunner.RunLocalBacktest("CustomSettlementModelRegressionAlgorithm",
                     new Dictionary<string, string>()
                     {
                         {PerformanceMetrics.TotalOrders, "0"},
@@ -98,7 +98,7 @@ namespace QuantConnect.Tests.Python
             [Test]
             public void BenchmarkModelPythonWrapperWorks()
             {
-                AlgorithmRunner.RunLocalBacktest("CustomBenchmarkRegressionAlgorithm",
+                var results = AlgorithmRunner.RunLocalBacktest("CustomBenchmarkRegressionAlgorithm",
                     new Dictionary<string, string>()
                     {
                         {PerformanceMetrics.TotalOrders, "0"},

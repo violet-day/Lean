@@ -17,7 +17,6 @@
 using System;
 using System.Collections.Generic;
 using Newtonsoft.Json;
-using QuantConnect.Util;
 using static QuantConnect.StringExtensions;
 
 namespace QuantConnect.Packets
@@ -117,7 +116,7 @@ namespace QuantConnect.Packets
         public byte[] Algorithm { get; set; } = Array.Empty<byte>();
 
         /// <summary>
-        /// Request source - Web IDE or API - for controlling result handler behaviour
+        /// Request source - Web IDE or API - for controling result handler behaviour
         /// </summary>
         public string RequestSource { get; set; } = "WebIDE";
 
@@ -136,7 +135,6 @@ namespace QuantConnect.Packets
         /// <summary>
         /// The parameter values used to set algorithm parameters
         /// </summary>
-        [JsonConverter(typeof(ParameterDictionaryJsonConverter))]
         public Dictionary<string, string> Parameters { get; set; } = new Dictionary<string, string>();
 
         /// <summary>

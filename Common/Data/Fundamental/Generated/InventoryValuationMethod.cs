@@ -1,4 +1,4 @@
-﻿/*
+/*
  * QUANTCONNECT.COM - Democratizing Finance, Empowering Individuals.
  * Lean Algorithmic Trading Engine v2.0. Copyright 2023 QuantConnect Corporation.
  *
@@ -37,59 +37,58 @@ namespace QuantConnect.Data.Fundamental
         /// Gets/sets the OneMonth period value for the field
         /// </summary>
         [JsonProperty("1M")]
-        [Obsolete("InventoryValuationMethod was retired by Morningstar in 2026 for all periods; no replacement is available.")]
-        [JsonIgnore]
-        public string OneMonth => throw new NotSupportedException("InventoryValuationMethod was retired by Morningstar in 2026 for all periods; no replacement is available.");
+        public string OneMonth => FundamentalService.Get<string>(TimeProvider.GetUtcNow(), SecurityIdentifier, FundamentalProperty.FinancialStatements_InventoryValuationMethod_OneMonth);
 
         /// <summary>
         /// Gets/sets the TwoMonths period value for the field
         /// </summary>
         [JsonProperty("2M")]
-        [Obsolete("InventoryValuationMethod was retired by Morningstar in 2026 for all periods; no replacement is available.")]
-        [JsonIgnore]
-        public string TwoMonths => throw new NotSupportedException("InventoryValuationMethod was retired by Morningstar in 2026 for all periods; no replacement is available.");
+        public string TwoMonths => FundamentalService.Get<string>(TimeProvider.GetUtcNow(), SecurityIdentifier, FundamentalProperty.FinancialStatements_InventoryValuationMethod_TwoMonths);
 
         /// <summary>
         /// Gets/sets the ThreeMonths period value for the field
         /// </summary>
         [JsonProperty("3M")]
-        [Obsolete("InventoryValuationMethod was retired by Morningstar in 2026 for all periods; no replacement is available.")]
-        [JsonIgnore]
-        public string ThreeMonths => throw new NotSupportedException("InventoryValuationMethod was retired by Morningstar in 2026 for all periods; no replacement is available.");
+        public string ThreeMonths => FundamentalService.Get<string>(TimeProvider.GetUtcNow(), SecurityIdentifier, FundamentalProperty.FinancialStatements_InventoryValuationMethod_ThreeMonths);
 
         /// <summary>
         /// Gets/sets the SixMonths period value for the field
         /// </summary>
         [JsonProperty("6M")]
-        [Obsolete("InventoryValuationMethod was retired by Morningstar in 2026 for all periods; no replacement is available.")]
-        [JsonIgnore]
-        public string SixMonths => throw new NotSupportedException("InventoryValuationMethod was retired by Morningstar in 2026 for all periods; no replacement is available.");
+        public string SixMonths => FundamentalService.Get<string>(TimeProvider.GetUtcNow(), SecurityIdentifier, FundamentalProperty.FinancialStatements_InventoryValuationMethod_SixMonths);
 
         /// <summary>
         /// Gets/sets the NineMonths period value for the field
         /// </summary>
         [JsonProperty("9M")]
-        [Obsolete("InventoryValuationMethod was retired by Morningstar in 2026 for all periods; no replacement is available.")]
-        [JsonIgnore]
-        public string NineMonths => throw new NotSupportedException("InventoryValuationMethod was retired by Morningstar in 2026 for all periods; no replacement is available.");
+        public string NineMonths => FundamentalService.Get<string>(TimeProvider.GetUtcNow(), SecurityIdentifier, FundamentalProperty.FinancialStatements_InventoryValuationMethod_NineMonths);
 
         /// <summary>
         /// Gets/sets the TwelveMonths period value for the field
         /// </summary>
         [JsonProperty("12M")]
-        [Obsolete("InventoryValuationMethod was retired by Morningstar in 2026 for all periods; no replacement is available.")]
-        [JsonIgnore]
-        public string TwelveMonths => throw new NotSupportedException("InventoryValuationMethod was retired by Morningstar in 2026 for all periods; no replacement is available.");
+        public string TwelveMonths => FundamentalService.Get<string>(TimeProvider.GetUtcNow(), SecurityIdentifier, FundamentalProperty.FinancialStatements_InventoryValuationMethod_TwelveMonths);
 
         /// <summary>
         /// Returns true if the field contains a value for the default period
         /// </summary>
-        public override bool HasValue => false;
+        public override bool HasValue => !BaseFundamentalDataProvider.IsNone(typeof(string), FundamentalService.Get<string>(TimeProvider.GetUtcNow(), SecurityIdentifier, FundamentalProperty.FinancialStatements_InventoryValuationMethod_TwelveMonths));
 
         /// <summary>
         /// Returns the default value for the field
         /// </summary>
-        public override string Value => throw new NotSupportedException("InventoryValuationMethod was retired by Morningstar in 2026 for all periods; no replacement is available.");
+        public override string Value
+        {
+            get
+            {
+                var defaultValue = FundamentalService.Get<string>(TimeProvider.GetUtcNow(), SecurityIdentifier, FundamentalProperty.FinancialStatements_InventoryValuationMethod_TwelveMonths);
+                if (!BaseFundamentalDataProvider.IsNone(typeof(string), defaultValue))
+                {
+                    return defaultValue;
+                }
+                return base.Value;
+            }
+        }
 
         /// <summary>
         /// Gets a dictionary of period names and values for the field
@@ -98,7 +97,7 @@ namespace QuantConnect.Data.Fundamental
         public override IReadOnlyDictionary<string, string> GetPeriodValues()
         {
             var result = new Dictionary<string, string>();
-            foreach (var kvp in System.Array.Empty<Tuple<string, string>>())
+            foreach (var kvp in new[] { new Tuple<string, string>("1M", OneMonth), new Tuple<string, string>("2M", TwoMonths), new Tuple<string, string>("3M", ThreeMonths), new Tuple<string, string>("6M", SixMonths), new Tuple<string, string>("9M", NineMonths), new Tuple<string, string>("12M", TwelveMonths) })
             {
                 if (!BaseFundamentalDataProvider.IsNone(typeof(string), kvp.Item2))
                 {

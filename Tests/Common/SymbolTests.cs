@@ -391,7 +391,7 @@ namespace QuantConnect.Tests.Common
         }
 
         [Test]
-        public void HasUnderlyingSymbolReturnsFalseWhenSpecifyingIncorrectUnderlying()
+        public void HasUnderlyingSymbolReturnsFalsWhenSpecifyingIncorrectUnderlying()
         {
             Assert.IsFalse(Symbols.SPY_C_192_Feb19_2016.HasUnderlyingSymbol(Symbols.AAPL));
         }
@@ -495,7 +495,7 @@ namespace QuantConnect.Tests.Common
             {
                 Assert.Throws<InvalidOperationException>(() =>
                 {
-                    _ = symbol.Canonical;
+                    var canonical = symbol.Canonical;
                 });
             }
         }

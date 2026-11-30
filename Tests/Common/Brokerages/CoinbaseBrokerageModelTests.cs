@@ -52,14 +52,16 @@ namespace QuantConnect.Tests.Common.Brokerages
         [Test]
         public void CanUpdateOrderTest()
         {
+            BrokerageMessageEvent message;
             Assert.AreEqual(false, _coinbaseBrokerageModel.CanUpdateOrder(TestsHelpers.GetSecurity(), Mock.Of<Order>(),
-                new UpdateOrderRequest(DateTime.UtcNow, 1, new UpdateOrderFields()), out _));
+                new UpdateOrderRequest(DateTime.UtcNow, 1, new UpdateOrderFields()), out message));
         }
 
         [TestCase(true)]
         [TestCase(false)]
         public void CanSubmitOrder_WhenBrokerageIdIsCorrect(bool isUpdate)
         {
+            BrokerageMessageEvent message;
             var order = new Mock<Order>();
             order.Setup(x => x.Quantity).Returns(10.0m);
 
@@ -68,17 +70,18 @@ namespace QuantConnect.Tests.Common.Brokerages
                 order.Object.BrokerId = new List<string>() {"abc123"};
             }
 
-            Assert.AreEqual(!isUpdate, _coinbaseBrokerageModel.CanSubmitOrder(TestsHelpers.GetSecurity(), order.Object, out _));
+            Assert.AreEqual(!isUpdate, _coinbaseBrokerageModel.CanSubmitOrder(TestsHelpers.GetSecurity(), order.Object, out message));
         }
 
         [TestCase(0.01, true)]
         [TestCase(0.0000000015, false)]
         public void CanSubmitOrder_WhenQuantityIsLargeEnough(decimal orderQuantity, bool isValidOrderQuantity)
         {
+            BrokerageMessageEvent message;
             var order = new Mock<Order>();
             order.Setup(x => x.Quantity).Returns(orderQuantity);
 
-            Assert.AreEqual(isValidOrderQuantity, _coinbaseBrokerageModel.CanSubmitOrder(TestsHelpers.GetSecurity(market: Market.Coinbase), order.Object, out _));
+            Assert.AreEqual(isValidOrderQuantity, _coinbaseBrokerageModel.CanSubmitOrder(TestsHelpers.GetSecurity(market: Market.Coinbase), order.Object, out message));
         }
 
         [TestCase(SecurityType.Crypto, true)]
@@ -89,10 +92,11 @@ namespace QuantConnect.Tests.Common.Brokerages
         [TestCase(SecurityType.Equity, false)]
         public void CanOnlySubmitCryptoOrders(SecurityType securityType, bool isValidSecurityType)
         {
+            BrokerageMessageEvent message;
             var order = new Mock<Order>();
             order.Setup(x => x.Quantity).Returns(10.0m);
 
-            Assert.AreEqual(isValidSecurityType, _coinbaseBrokerageModel.CanSubmitOrder(TestsHelpers.GetSecurity(1.0m, securityType), order.Object, out _));
+            Assert.AreEqual(isValidSecurityType, _coinbaseBrokerageModel.CanSubmitOrder(TestsHelpers.GetSecurity(1.0m, securityType), order.Object, out message));
         }
 
         [TestCase(OrderType.Market, 2019, 2, 1, 0, 0, 0, true)]
@@ -107,10 +111,11 @@ namespace QuantConnect.Tests.Common.Brokerages
         {
             var utcTime = new DateTime(year, month, day, hour, minute, second);
 
+            BrokerageMessageEvent message;
             var security = TestsHelpers.GetSecurity();
             var order = Order.CreateOrder(new SubmitOrderRequest(orderType, SecurityType.Crypto, security.Symbol, 10.0m, 1.0m, 10.0m, utcTime, "Test Order"));
 
-            Assert.AreEqual(isValidOrderType, _coinbaseBrokerageModel.CanSubmitOrder(security, order, out _));
+            Assert.AreEqual(isValidOrderType, _coinbaseBrokerageModel.CanSubmitOrder(security, order, out message));
         }
 
         [Test]

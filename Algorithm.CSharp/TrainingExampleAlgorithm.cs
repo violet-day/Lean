@@ -55,7 +55,7 @@ namespace QuantConnect.Algorithm.CSharp
         }
 
         /// <summary>
-        /// Let's assert the behavior of our training schedule
+        /// Let's assert the behavior of our traning schedule
         /// </summary>
         public override void OnEndOfAlgorithm()
         {

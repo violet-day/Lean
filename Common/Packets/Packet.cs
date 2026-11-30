@@ -314,11 +314,6 @@ namespace QuantConnect.Packets
         /// <summary>
         /// Agent job packet
         /// </summary>
-        AgentNode,
-
-        /// <summary>
-        /// Kronos job packet
-        /// </summary>
-        KronosNode
+        AgentNode
     }
 }

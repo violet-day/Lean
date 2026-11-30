@@ -49,7 +49,7 @@ namespace QuantConnect.Util
                 }
                 if (_buffer == null)
                 {
-                    foreach (var _ in this) {}
+                    foreach (var item in this) {}
                 }
                 return _buffer.Count;
             }

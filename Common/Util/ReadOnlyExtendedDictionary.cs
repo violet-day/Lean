@@ -17,7 +17,7 @@ using System;
 using System.Collections.Generic;
 using QuantConnect.Python;
 
-namespace QuantConnect.Util
+namespace Common.Util
 {
     /// <summary>
     /// Provides a read-only implementation of ExtendedDictionary
@@ -37,15 +37,6 @@ namespace QuantConnect.Util
         /// </summary>
         /// <param name="dictionary">The dictionary whose elements are copied to the new dictionary</param>
         public ReadOnlyExtendedDictionary(IDictionary<TKey, TValue> dictionary) : base(dictionary)
-        {
-        }
-
-        /// <summary>
-        /// Initializes a new instance of the ReadOnlyExtendedDictionary class using the specified dictionary
-        /// </summary>
-        /// <param name="dictionary">The dictionary to use as the data source</param>
-        /// <param name="copy">True to copy the elements into a new dictionary, false to wrap the given instance so that any changes made to it are reflected</param>
-        public ReadOnlyExtendedDictionary(Dictionary<TKey, TValue> dictionary, bool copy) : base(dictionary, copy)
         {
         }
 
@@ -108,7 +99,7 @@ namespace QuantConnect.Util
         /// </summary>
         /// <param name="key">The key of the element to add</param>
         /// <param name="value">The value of the element to add</param>
-        public override void Add(TKey key, TValue value)
+        public new void Add(TKey key, TValue value)
         {
             throw new InvalidOperationException("Dictionary is read-only");
         }
@@ -117,7 +108,7 @@ namespace QuantConnect.Util
         /// Adds an element with the provided key-value pair to the dictionary
         /// </summary>
         /// <param name="item">The key-value pair to add</param>
-        public override void Add(KeyValuePair<TKey, TValue> item)
+        public new void Add(KeyValuePair<TKey, TValue> item)
         {
             throw new InvalidOperationException("Dictionary is read-only");
         }
@@ -127,7 +118,7 @@ namespace QuantConnect.Util
         /// </summary>
         /// <param name="item">The key-value pair to remove</param>
         /// <returns>true if the key-value pair was successfully removed; otherwise, false</returns>
-        public override bool Remove(KeyValuePair<TKey, TValue> item)
+        public new bool Remove(KeyValuePair<TKey, TValue> item)
         {
             throw new InvalidOperationException("Dictionary is read-only");
         }

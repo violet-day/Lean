@@ -84,7 +84,8 @@ namespace QuantConnect.Lean.Engine.DataFeeds
             {
                 if (enumerators.Count == 1)
                 {
-                    return _enumerators.TryRemove(dataConfig.Symbol.ID, out _);
+                    List<KeyValuePair<SubscriptionDataConfig, ScannableEnumerator<BaseData>>> output;
+                    return _enumerators.TryRemove(dataConfig.Symbol.ID, out output);
                 }
                 else
                 {

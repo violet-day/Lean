@@ -60,7 +60,7 @@ namespace QuantConnect.Algorithm.CSharp
         {
             if (!Portfolio.Invested)
             {
-                MarketOrder("YESBANK", 1);
+                var marketTicket = MarketOrder("YESBANK", 1);
             }
         }
 

@@ -99,11 +99,12 @@ namespace QuantConnect.Orders.Fees
             switch (security.Type)
             {
                 case SecurityType.Forex:
-                    // IB Forex fees are all in USD
-                    feeCurrency = Currencies.USD;
-                    var totalOrderValue = GetOrderValue(order, security, feeCurrency);
+                    // get the total order value in the account currency
+                    var totalOrderValue = order.GetValue(security);
                     var fee = Math.Abs(_forexCommissionRate*totalOrderValue);
                     feeResult = Math.Max(_forexMinimumOrderFee, fee);
+                    // IB Forex fees are all in USD
+                    feeCurrency = Currencies.USD;
                     break;
 
                 case SecurityType.Option:
@@ -146,7 +147,7 @@ namespace QuantConnect.Orders.Fees
                     switch (market)
                     {
                         case Market.USA:
-                            equityFee = new EquityFee(Currencies.USD, feePerShare: 0.005m, minimumFee: 1, maximumFeeRate: 0.01m);
+                            equityFee = new EquityFee(Currencies.USD, feePerShare: 0.005m, minimumFee: 1, maximumFeeRate: 0.005m);
                             break;
                         case Market.India:
                             equityFee = new EquityFee(Currencies.INR, feePerShare: 0.01m, minimumFee: 6, maximumFeeRate: 20);
@@ -154,23 +155,7 @@ namespace QuantConnect.Orders.Fees
                         default:
                             throw new KeyNotFoundException(Messages.InteractiveBrokersFeeModel.UnexpectedEquityMarket(market));
                     }
-                    // The maximum per order is a rate of the trade value in the fee currency, the security's quote currency
-                    decimal tradeValue;
-                    if (parameters.FillPrice.HasValue)
-                    {
-                        // A filled order is valued at its fill price
-                        tradeValue = quantity * Math.Abs(parameters.FillPrice.Value) * security.SymbolProperties.ContractMultiplier;
-                    }
-                    else if (order.Type is OrderType.Limit or OrderType.StopLimit or OrderType.LimitIfTouched or OrderType.ComboLegLimit)
-                    {
-                        // Before it fills, the order's own limit price bounds its fill
-                        tradeValue = Math.Abs(GetOrderValue(order, security, security.QuoteCurrency.Symbol));
-                    }
-                    else
-                    {
-                        // The others, such as triggered stops or combo limit legs priced against the combo's net limit, trade at the market price
-                        tradeValue = quantity * security.Price * security.SymbolProperties.ContractMultiplier;
-                    }
+                    var tradeValue = Math.Abs(order.GetValue(security));
 
                     //Per share fees
                     var tradeFee = equityFee.FeePerShare * quantity;
@@ -180,8 +165,7 @@ namespace QuantConnect.Orders.Fees
                     var maximumPerOrder = equityFee.MaximumFeeRate * tradeValue;
                     if (tradeFee < equityFee.MinimumFee)
                     {
-                        // IBKR Pro Fixed charges the US maximum per order when it is below the minimum per order
-                        tradeFee = market == Market.USA ? Math.Min(equityFee.MinimumFee, maximumPerOrder) : equityFee.MinimumFee;
+                        tradeFee = equityFee.MinimumFee;
                     }
                     else if (tradeFee > maximumPerOrder)
                     {
@@ -194,9 +178,9 @@ namespace QuantConnect.Orders.Fees
                     break;
 
                 case SecurityType.Cfd:
-                    feeCurrency = security.QuoteCurrency.Symbol;
-                    var value = Math.Abs(GetOrderValue(order, security, feeCurrency));
+                    var value = Math.Abs(order.GetValue(security));
                     feeResult = 0.00002m * value; // 0.002%
+                    feeCurrency = security.QuoteCurrency.Symbol;
 
                     var minimumFee = security.QuoteCurrency.Symbol switch
                     {
@@ -235,13 +219,14 @@ namespace QuantConnect.Orders.Fees
                 case OrderType.MarketOnOpen:
                 case OrderType.MarketOnClose:
                 case OrderType.Market:
+                    decimal securityPrice;
                     if (order.Direction == OrderDirection.Buy)
                     {
-                        price = security.AskPrice;
+                        price = security.BidPrice;
                     }
                     else
                     {
-                        price = security.BidPrice;
+                        price = security.AskPrice;
                     }
                     break;
                 case OrderType.ComboLimit:

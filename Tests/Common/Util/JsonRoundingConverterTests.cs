@@ -23,7 +23,7 @@ namespace QuantConnect.Tests.Common.Util
     public class JsonRoundingConverterTests
     {
         [Test]
-        public void MinMaxValueDeserializesSuccessfully()
+        public void MinMaxValueDeserializesSuccessfuly()
         {
             var portfolioStatistics = new PortfolioStatistics
             {

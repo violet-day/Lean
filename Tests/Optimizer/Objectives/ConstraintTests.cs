@@ -47,7 +47,7 @@ namespace QuantConnect.Tests.Optimizer.Objectives
         {
             Assert.Throws<ArgumentNullException>(() =>
             {
-                new Constraint("Drawdown", ComparisonOperatorTypes.Less, null);
+                var constraint = new Constraint("Drawdown", ComparisonOperatorTypes.Less, null);
             });
         }
 

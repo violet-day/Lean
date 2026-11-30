@@ -69,17 +69,18 @@ namespace QuantConnect.Algorithm.CSharp
                     AssertOptionStrategyIsPresent(OptionStrategyDefinitions.JellyRoll.Name, 1);
 
                     var freeMarginPostTrade = Portfolio.MarginRemaining;
+                    var undPrice = farPut.UnderlyingLastPrice;
                     var expectedMarginUsage = 17646.8m;
                     if (expectedMarginUsage != Portfolio.TotalMarginUsed)
                     {
-                        throw new Exception("Unexpected margin used!");
+                        throw new Exception("Unexpect margin used!");
                     }
 
-                    // we paid the ask and value using the assets price
+                    // we payed the ask and value using the assets price
                     var priceSpreadDifference = GetPriceSpreadDifference(nearPut.Symbol, nearCall.Symbol, farPut.Symbol, farCall.Symbol);
                     if (initialMargin != (freeMarginPostTrade + expectedMarginUsage + _paidFees - priceSpreadDifference))
                     {
-                        throw new Exception("Unexpected margin remaining!");
+                        throw new Exception("Unexpect margin remaining!");
                     }
                 }
             }

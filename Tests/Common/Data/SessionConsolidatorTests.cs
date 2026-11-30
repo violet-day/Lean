@@ -16,7 +16,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using QuantConnect.Data.Consolidators;
+using Common.Data.Consolidators;
 using NUnit.Framework;
 using QuantConnect.Data;
 using QuantConnect.Data.Market;

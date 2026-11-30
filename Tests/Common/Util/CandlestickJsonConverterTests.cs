@@ -39,7 +39,7 @@ namespace QuantConnect.Tests.Common.Util
         }
 
         [Test]
-        public void BackwardsCompatibility()
+        public void BackwardsCompatility()
         {
             var dateTime = new DateTime(2023, 08, 01, 12, 11, 10);
             var chartPoint = new ChartPoint(dateTime, 100);

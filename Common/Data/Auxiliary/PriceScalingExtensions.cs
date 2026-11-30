@@ -17,7 +17,6 @@
 using System;
 using System.Linq;
 using System.Collections.Generic;
-using System.ComponentModel;
 
 namespace QuantConnect.Data.Auxiliary
 {
@@ -81,7 +80,6 @@ namespace QuantConnect.Data.Auxiliary
         /// Determines the symbol to use to fetch it's factor file
         /// </summary>
         /// <remarks>This is useful for futures where the symbol to use is the canonical</remarks>
-        [EditorBrowsable(EditorBrowsableState.Never)]
         public static Symbol GetFactorFileSymbol(this Symbol symbol)
         {
             return symbol.SecurityType == SecurityType.Future ? symbol.Canonical : symbol;
@@ -90,7 +88,6 @@ namespace QuantConnect.Data.Auxiliary
         /// <summary>
         /// Helper method to return an empty factor file
         /// </summary>
-        [EditorBrowsable(EditorBrowsableState.Never)]
         public static IFactorProvider GetEmptyFactorFile(this Symbol symbol)
         {
             if (symbol.SecurityType == SecurityType.Future)
@@ -119,7 +116,7 @@ namespace QuantConnect.Data.Auxiliary
                 // previously these cases were not handled causing an exception and returning an empty factor file
                 return new CorporateFactorProvider(permtick, CorporateFactorRow.Parse(contents, out minimumDate), minimumDate);
             }
-            catch (Exception)
+            catch (Exception e)
             {
                 if (securityType == SecurityType.Future)
                 {

@@ -119,8 +119,7 @@ namespace QuantConnect.Lean.Engine.RealTime
         {
             Algorithm = algorithm;
             ResultHandler = resultHandler;
-            // surface long-running scheduled event warnings in the user's logs, not just the engine log
-            TimeMonitor = new TimeMonitor(GetTimeMonitorTimeout()) { UserWarningHandler = message => ResultHandler?.DebugMessage(message) };
+            TimeMonitor = new TimeMonitor(GetTimeMonitorTimeout());
             IsolatorLimitProvider = isolatorLimitProvider;
 
             if (job.Language == Language.CSharp)
@@ -169,7 +168,7 @@ namespace QuantConnect.Lean.Engine.RealTime
         }
 
         /// <summary>
-        /// Gets the timeout the scheduled task time monitor should use
+        /// Get's the timeout the scheduled task time monitor should use
         /// </summary>
         protected virtual int GetTimeMonitorTimeout()
         {

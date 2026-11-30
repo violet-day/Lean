@@ -168,7 +168,7 @@ namespace QuantConnect.Lean.Engine.HistoricalData
                         break;
                     }
                 }
-                catch (Exception)
+                catch (Exception e)
                 {
                     // ignore
                 }

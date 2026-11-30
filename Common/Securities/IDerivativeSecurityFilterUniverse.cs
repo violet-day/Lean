@@ -15,7 +15,6 @@
 */
 
 using System.Collections.Generic;
-using QuantConnect.Data;
 
 namespace QuantConnect.Securities
 {
@@ -23,7 +22,7 @@ namespace QuantConnect.Securities
     /// Represents derivative symbols universe used in filtering.
     /// </summary>
     public interface IDerivativeSecurityFilterUniverse<T> : IEnumerable<T>
-        where T : ISymbolProvider
+        where T : IChainUniverseData
     {
         /// <summary>
         /// The number of contracts in the universe

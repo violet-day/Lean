@@ -40,7 +40,7 @@ namespace QuantConnect.Tests.Engine.DataFeeds
         [OneTimeTearDown]
         public void TearDown()
         {
-            // Restore initial Log Handler
+            // Restore intial Log Handler
             Log.LogHandler = _logHandler;
         }
 

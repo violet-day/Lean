@@ -21,7 +21,7 @@ namespace QuantConnect.Securities.Option
     public interface IOptionAssignmentModel
     {
         /// <summary>
-        /// Gets the option assignments to generate if any
+        /// Get's the option assignments to generate if any
         /// </summary>
         /// <param name="parameters">The option assignment parameters data transfer class</param>
         /// <returns>The option assignment result</returns>

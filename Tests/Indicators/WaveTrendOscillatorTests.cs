@@ -20,7 +20,7 @@ using QuantConnect.Indicators;
 
 namespace QuantConnect.Tests.Indicators
 {
-    [TestFixture, Parallelizable(ParallelScope.Fixtures)]
+    [TestFixture]
     public class WaveTrendOscillatorTests : CommonIndicatorTests<IBaseDataBar>
     {
         protected override IndicatorBase<IBaseDataBar> CreateIndicator()

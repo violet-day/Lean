@@ -16,7 +16,7 @@
 using System;
 using QuantConnect.Indicators;
 using QuantConnect.Securities;
-using QuantConnect.Data.Consolidators;
+using Common.Data.Consolidators;
 
 namespace QuantConnect.Data.Market
 {

@@ -121,7 +121,7 @@ namespace QuantConnect.Tests.Common.Securities
             var eurusd = SecurityIdentifier.GenerateForex("EURUSD", Market.FXCM);
 
             // verify various values
-            Assert.Throws<InvalidOperationException>(() => { _ = eurusd.Date; });
+            Assert.Throws<InvalidOperationException>(() => { var x = eurusd.Date; });
             Assert.AreEqual(Market.FXCM, eurusd.Market);
             Assert.AreEqual(SecurityType.Forex, eurusd.SecurityType);
             Assert.AreEqual("EURUSD", eurusd.Symbol);
@@ -173,7 +173,7 @@ namespace QuantConnect.Tests.Common.Securities
             Assert.AreEqual(SecurityType.Option, option.SecurityType); // security type
             Assert.AreEqual("SPY", option.Symbol); // SPY in base36
             Assert.IsFalse(option.HasUnderlying);
-            Assert.Throws<InvalidOperationException>(() => { _ = option.Underlying; });
+            Assert.Throws<InvalidOperationException>(() => { var x = option.Underlying; });
             var equity = SecurityIdentifier.Parse(parts[1]);
             Assert.AreEqual(SPY, equity);
         }
@@ -196,7 +196,7 @@ namespace QuantConnect.Tests.Common.Securities
         {
             Assert.Throws<ArgumentException>(() =>
             {
-                new SecurityIdentifier("some-symbol", 0357960000000009915);
+                var sid = new SecurityIdentifier("some-symbol", 0357960000000009915);
             }, $"The provided properties do not match with a valid {nameof(SecurityType)}");
         }
 
@@ -205,7 +205,7 @@ namespace QuantConnect.Tests.Common.Securities
         {
             Assert.DoesNotThrow(() =>
             {
-                new SecurityIdentifier("some-symbol", properties);
+                var sid = new SecurityIdentifier("some-symbol", properties);
             });
         }
 
@@ -220,7 +220,7 @@ namespace QuantConnect.Tests.Common.Securities
         {
             Assert.Throws<InvalidOperationException>(() =>
             {
-                _ = SPY.OptionRight;
+                var OptionRight = SPY.OptionRight;
             }, "OptionRight is only defined for SecurityType.Option");
         }
 
@@ -261,7 +261,7 @@ namespace QuantConnect.Tests.Common.Securities
         {
             Assert.Throws<InvalidOperationException>(() =>
             {
-                _ = SPY.OptionStyle;
+                var optionStyle = SPY.OptionStyle;
             }, "OptionStyle is only defined for SecurityType.Option");
         }
 
@@ -354,7 +354,8 @@ namespace QuantConnect.Tests.Common.Securities
             var stopwatch = Stopwatch.StartNew();
             for (var i = 0; i < 1000000; i++)
             {
-                SecurityIdentifier.TryParse(value, out _);
+                SecurityIdentifier sid;
+                SecurityIdentifier.TryParse(value, out sid);
             }
             stopwatch.Stop();
             Log.Trace("Elapsed: " + stopwatch.Elapsed);
@@ -518,7 +519,7 @@ namespace QuantConnect.Tests.Common.Securities
             Assert.DoesNotThrow(() =>
             {
                 var equity = Symbol.Create("AAPL", SecurityType.Equity, Market.USA);
-                Symbol.CreateOption(
+                var option = Symbol.CreateOption(
                     equity,
                     Market.USA,
                     OptionStyle.American,
@@ -653,7 +654,7 @@ namespace QuantConnect.Tests.Common.Securities
         public void ReturnsExpectedCustomDataType(string symbol, Type expectedDataType)
         {
             SecurityIdentifier.GenerateBaseSymbol(expectedDataType, symbol.Split(".")[0]);
-            SecurityIdentifier.TryGetCustomDataTypeInstance(symbol, out var obtainedDataType);
+            var result = SecurityIdentifier.TryGetCustomDataTypeInstance(symbol, out var obtainedDataType);
 
             Assert.AreEqual(expectedDataType, obtainedDataType);
         }

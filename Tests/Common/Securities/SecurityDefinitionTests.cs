@@ -49,7 +49,7 @@ namespace QuantConnect.Tests.Common.Securities
         {
             try
             {
-                SecurityDefinition.FromCsvLine(line);
+                var lines = SecurityDefinition.FromCsvLine(line);
                 Assert.Fail($"Successfully read line when expecting failure: {line}");
             }
             catch

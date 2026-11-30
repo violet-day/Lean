@@ -59,10 +59,11 @@ namespace QuantConnect.Tests.Common.Securities.Options.StrategyMatcher
         [Test]
         public void AdditionOperator_ThrowsInvalidOperationException_WhenSymbolsDoNotMatch()
         {
+            OptionPosition sum;
             var left = new OptionPosition(Symbols.SPY, 42);
             var right = new OptionPosition(Symbols.SPY_P_192_Feb19_2016, 1);
             Assert.Throws<InvalidOperationException>(
-                () => _ = left + right
+                () => sum = left + right
             );
         }
 
@@ -91,10 +92,11 @@ namespace QuantConnect.Tests.Common.Securities.Options.StrategyMatcher
         [Test]
         public void SubtractionOperator_ThrowsInvalidOperationException_WhenSymbolsDoNotMatch()
         {
+            OptionPosition difference;
             var left = new OptionPosition(Symbols.SPY, 42);
             var right = new OptionPosition(Symbols.SPY_P_192_Feb19_2016, 1);
             Assert.Throws<InvalidOperationException>(
-                () => _ = left - right
+                () => difference = left - right
             );
         }
 

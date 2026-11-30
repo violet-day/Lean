@@ -226,7 +226,7 @@ namespace QuantConnect.Algorithm.Framework.Portfolio.SignalExports
             {
                 Content = new StreamContent(positionsStream)
             };
-            _ = HttpClient.SendAsync(putRequest).Result;
+            var putResponse = HttpClient.SendAsync(putRequest).Result;
 
             // SUBMISSION REQUEST
             var createQuery = @"mutation($filename: String!

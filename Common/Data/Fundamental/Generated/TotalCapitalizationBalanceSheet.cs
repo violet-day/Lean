@@ -1,4 +1,4 @@
-﻿/*
+/*
  * QUANTCONNECT.COM - Democratizing Finance, Empowering Individuals.
  * Lean Algorithmic Trading Engine v2.0. Copyright 2023 QuantConnect Corporation.
  *
@@ -24,7 +24,7 @@ using QuantConnect.Data.UniverseSelection;
 namespace QuantConnect.Data.Fundamental
 {
     /// <summary>
-    /// Total equity, including non-controlling interests, plus long term debt.
+    /// Stockholder's Equity plus Long Term Debt.
     /// </summary>
     public class TotalCapitalizationBalanceSheet : MultiPeriodField
     {
@@ -37,17 +37,13 @@ namespace QuantConnect.Data.Fundamental
         /// Gets/sets the OneMonth period value for the field
         /// </summary>
         [JsonProperty("1M")]
-        [Obsolete("TotalCapitalization.OneMonth was retired by Morningstar in 2026; use TotalCapitalization.ThreeMonths (also available: TwelveMonths).")]
-        [JsonIgnore]
-        public double OneMonth => throw new NotSupportedException("TotalCapitalization.OneMonth was retired by Morningstar in 2026; use TotalCapitalization.ThreeMonths (also available: TwelveMonths).");
+        public double OneMonth => FundamentalService.Get<double>(TimeProvider.GetUtcNow(), SecurityIdentifier, FundamentalProperty.FinancialStatements_BalanceSheet_TotalCapitalization_OneMonth);
 
         /// <summary>
         /// Gets/sets the TwoMonths period value for the field
         /// </summary>
         [JsonProperty("2M")]
-        [Obsolete("TotalCapitalization.TwoMonths was retired by Morningstar in 2026; use TotalCapitalization.ThreeMonths (also available: TwelveMonths).")]
-        [JsonIgnore]
-        public double TwoMonths => throw new NotSupportedException("TotalCapitalization.TwoMonths was retired by Morningstar in 2026; use TotalCapitalization.ThreeMonths (also available: TwelveMonths).");
+        public double TwoMonths => FundamentalService.Get<double>(TimeProvider.GetUtcNow(), SecurityIdentifier, FundamentalProperty.FinancialStatements_BalanceSheet_TotalCapitalization_TwoMonths);
 
         /// <summary>
         /// Gets/sets the ThreeMonths period value for the field
@@ -59,17 +55,13 @@ namespace QuantConnect.Data.Fundamental
         /// Gets/sets the SixMonths period value for the field
         /// </summary>
         [JsonProperty("6M")]
-        [Obsolete("TotalCapitalization.SixMonths was retired by Morningstar in 2026; use TotalCapitalization.ThreeMonths (also available: TwelveMonths).")]
-        [JsonIgnore]
-        public double SixMonths => throw new NotSupportedException("TotalCapitalization.SixMonths was retired by Morningstar in 2026; use TotalCapitalization.ThreeMonths (also available: TwelveMonths).");
+        public double SixMonths => FundamentalService.Get<double>(TimeProvider.GetUtcNow(), SecurityIdentifier, FundamentalProperty.FinancialStatements_BalanceSheet_TotalCapitalization_SixMonths);
 
         /// <summary>
         /// Gets/sets the NineMonths period value for the field
         /// </summary>
         [JsonProperty("9M")]
-        [Obsolete("TotalCapitalization.NineMonths was retired by Morningstar in 2026; use TotalCapitalization.ThreeMonths (also available: TwelveMonths).")]
-        [JsonIgnore]
-        public double NineMonths => throw new NotSupportedException("TotalCapitalization.NineMonths was retired by Morningstar in 2026; use TotalCapitalization.ThreeMonths (also available: TwelveMonths).");
+        public double NineMonths => FundamentalService.Get<double>(TimeProvider.GetUtcNow(), SecurityIdentifier, FundamentalProperty.FinancialStatements_BalanceSheet_TotalCapitalization_NineMonths);
 
         /// <summary>
         /// Gets/sets the TwelveMonths period value for the field
@@ -105,7 +97,7 @@ namespace QuantConnect.Data.Fundamental
         public override IReadOnlyDictionary<string, double> GetPeriodValues()
         {
             var result = new Dictionary<string, double>();
-            foreach (var kvp in new[] { new Tuple<string, double>("3M",ThreeMonths), new Tuple<string, double>("12M",TwelveMonths) })
+            foreach (var kvp in new[] { new Tuple<string, double>("1M",OneMonth), new Tuple<string, double>("2M",TwoMonths), new Tuple<string, double>("3M",ThreeMonths), new Tuple<string, double>("6M",SixMonths), new Tuple<string, double>("9M",NineMonths), new Tuple<string, double>("12M",TwelveMonths) })
             {
                 if(!BaseFundamentalDataProvider.IsNone(typeof(double), kvp.Item2))
                 {

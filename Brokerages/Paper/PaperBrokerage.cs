@@ -79,17 +79,14 @@ namespace QuantConnect.Brokerages.Paper
 
                 // apply each dividend directly to the quote cash holdings of the security
                 // this assumes dividends are paid out in a security's quote cash (reasonable assumption)
-                if (!Algorithm.IsWarmingUp)
+                foreach (var dividend in Algorithm.CurrentSlice.Dividends.Values)
                 {
-                    foreach (var dividend in Algorithm.CurrentSlice.Dividends.Values)
+                    Security security;
+                    if (Algorithm.Securities.TryGetValue(dividend.Symbol, out security))
                     {
-                        Security security;
-                        if (Algorithm.Securities.TryGetValue(dividend.Symbol, out security))
-                        {
-                            // compute the total distribution and apply as security's quote currency
-                            var distribution = security.Holdings.Quantity * dividend.Distribution;
-                            security.QuoteCurrency.AddAmount(distribution);
-                        }
+                        // compute the total distribution and apply as security's quote currency
+                        var distribution = security.Holdings.Quantity * dividend.Distribution;
+                        security.QuoteCurrency.AddAmount(distribution);
                     }
                 }
             }

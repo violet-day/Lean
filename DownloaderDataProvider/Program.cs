@@ -60,20 +60,14 @@ public static class Program
         // Parse report arguments and merge with config to use in the optimizer
         if (args.Length > 0)
         {
-            var cliArguments = DownloaderDataProviderArgumentParser.ParseArguments(args);
-            // Unknown arguments throw, so arguments that parse to no options only requested help or version, already shown
-            if (cliArguments.Count == 0)
-            {
-                return;
-            }
-            Config.MergeCommandLineArgumentsWithConfiguration(cliArguments);
+            Config.MergeCommandLineArgumentsWithConfiguration(DownloaderDataProviderArgumentParser.ParseArguments(args));
         }
 
         var dataDownloaderSelector = InitializeConfigurations();
 
         var commandDataType = Config.Get(DownloaderCommandArguments.CommandDataType).ToUpperInvariant();
 
-        BaseDataDownloadConfig dataDownloadConfig;
+        var dataDownloadConfig = default(BaseDataDownloadConfig);
         switch (commandDataType)
         {
             case "UNIVERSE":

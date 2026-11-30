@@ -87,7 +87,7 @@ namespace QuantConnect.Tests.Common.Util
 
         [TestCase(true)]
         [TestCase(false)]
-        public void ExecuteMultipleTimes(bool shouldThrow)
+        public void ExecuteMultipleTimes(bool shouldThorw)
         {
             var synchronizer = new KeyStringSynchronizer();
 
@@ -107,7 +107,7 @@ namespace QuantConnect.Tests.Common.Util
                             synchronizer.Execute("someKey", singleExecution: false, () =>
                             {
                                 counter++;
-                                if (shouldThrow)
+                                if (shouldThorw)
                                 {
                                     throw new Exception("This shouldn't matter");
                                 }
@@ -119,7 +119,7 @@ namespace QuantConnect.Tests.Common.Util
                         }
                     }
 
-                    Assert.AreEqual(shouldThrow ? 5 : 0, exceptionCount);
+                    Assert.AreEqual(shouldThorw ? 5 : 0, exceptionCount);
 
                     if (Interlocked.Increment(ref endedCount) == taskCount)
                     {

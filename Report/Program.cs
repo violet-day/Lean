@@ -37,13 +37,7 @@ namespace QuantConnect.Report
             // Parse report arguments and merge with config to use in report creator:
             if (args.Length > 0)
             {
-                var cliArguments = ReportArgumentParser.ParseArguments(args);
-                // Unknown arguments throw, so arguments that parse to no options only requested help or version, already shown
-                if (cliArguments.Count == 0)
-                {
-                    return;
-                }
-                Config.MergeCommandLineArgumentsWithConfiguration(cliArguments);
+                Config.MergeCommandLineArgumentsWithConfiguration(ReportArgumentParser.ParseArguments(args));
             }
 
             // initialize required lean handlers
@@ -120,6 +114,7 @@ namespace QuantConnect.Report
             // Generate the html content
             Log.Trace("QuantConnect.Report.Main(): Starting content compile...");
             string html;
+            string _;
 
             report.Compile(out html, out _);
 
@@ -138,10 +133,7 @@ namespace QuantConnect.Report
                         var pdfDestination = destination.Replace(".html", ".pdf");
                         Process process = new();
                         process.StartInfo.FileName = "xvfb-run";
-                        process.StartInfo.ArgumentList.Add("--server-args=-screen 0, 1600x1200x24+32");
-                        process.StartInfo.ArgumentList.Add("wkhtmltopdf");
-                        process.StartInfo.ArgumentList.Add(destination);
-                        process.StartInfo.ArgumentList.Add(pdfDestination);
+                        process.StartInfo.Arguments = $"--server-args=\"-screen 0, 1600x1200x24+32\" wkhtmltopdf {destination} {pdfDestination}";
                         process.StartInfo.UseShellExecute = false;
                         process.StartInfo.RedirectStandardOutput = true;
                         process.StartInfo.RedirectStandardError = true;
@@ -157,26 +149,19 @@ namespace QuantConnect.Report
 
                         var processExited = process.WaitForExit(1*60*1000); // wait for up to 1 minutes
 
-                        if (!processExited)
+                        if (processExited)
                         {
-                            Log.Error("QuantConnect.Report.Main(): Process did not exit within the timeout period.");
-                            process.Kill(); // kill the process if it's still running
-                            Environment.ExitCode = 1;
-                        }
-                        else if (process.ExitCode != 0)
-                        {
-                            Log.Error("QuantConnect.Report.Main(): Convert to PDF process exited with code " + process.ExitCode);
-                            Environment.ExitCode = 1;
+                            Log.Trace("QuantConnect.Report.Main(): Convert to PDF process exited with code " + process.ExitCode);
                         }
                         else
                         {
-                            Log.Trace("QuantConnect.Report.Main(): Convert to PDF process exited with code " + process.ExitCode);
+                            Log.Error("QuantConnect.Report.Main(): Process did not exit within the timeout period.");
+                            process.Kill(); // kill the process if it's still running
                         }
                     }
                     catch (Exception ex)
                     {
                         Log.Error($"QuantConnect.Report.Main(): {ex.Message}");
-                        Environment.ExitCode = 1;
                     }
                 }
             }

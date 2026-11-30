@@ -96,7 +96,8 @@ namespace QuantConnect.Lean.Engine.TransactionHandlers
 
         private void RemoveOrderFromCollection(int orderId)
         {
-            _cancelPendingOrders.TryRemove(orderId, out _);
+            CancelPendingOrder cancelPendingOrderTrash;
+            _cancelPendingOrders.TryRemove(orderId, out cancelPendingOrderTrash);
         }
 
         private class CancelPendingOrder

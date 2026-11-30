@@ -57,7 +57,8 @@ namespace QuantConnect.Algorithm.CSharp
                 Debug("Purchased Stock");
             }
 
-            if (SymbolCache.TryGetSymbol("AAPL", out _))
+            Symbol symbol;
+            if (SymbolCache.TryGetSymbol("AAPL", out symbol))
             {
                 throw new RegressionTestException("Benchmark Symbol is not expected to be added to the Symbol cache");
             }

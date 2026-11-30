@@ -50,14 +50,14 @@ namespace QuantConnect.Orders
         }
 
         /// <summary>
-        /// Initializes a new instance of the <see cref="MarketOnCloseOrder"/> class.
+        /// Intiializes a new instance of the <see cref="MarketOnCloseOrder"/> class.
         /// </summary>
         public MarketOnCloseOrder()
         {
         }
 
         /// <summary>
-        /// Initializes a new instance of the <see cref="MarketOnCloseOrder"/> class.
+        /// Intiializes a new instance of the <see cref="MarketOnCloseOrder"/> class.
         /// </summary>
         /// <param name="symbol">The security's symbol being ordered</param>
         /// <param name="quantity">The number of units to order</param>

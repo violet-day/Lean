@@ -28,7 +28,8 @@ namespace QuantConnect.Tests.Indicators
         {
             var test = EvenOddSeries();
 
-            var differencer = TimeSeriesIndicator.DifferenceSeries(1, test, out _);
+            double[] heads;
+            var differencer = TimeSeriesIndicator.DifferenceSeries(1, test, out heads);
             Assert.AreEqual(-1, differencer.Sum());
         }
 

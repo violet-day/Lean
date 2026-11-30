@@ -68,7 +68,7 @@ namespace QuantConnect.Tests.ToolBox.RandomDataGenerator
         }
 
         [Test]
-        public void ThrowIsRandomValueGeneratorIsNull()
+        public void ThrowIsRundomValueGeneratorIsNull()
         {
             Assert.Throws<ArgumentNullException>(() =>
             {

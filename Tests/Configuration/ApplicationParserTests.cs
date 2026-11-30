@@ -70,7 +70,7 @@ namespace QuantConnect.Tests.Configuration
             Assert.Throws<UnrecognizedCommandParsingException>(
                 () =>
                 {
-                    ApplicationParser.Parse(
+                    var options = ApplicationParser.Parse(
                         "Test AppName",
                         "Test Description",
                         "Test Help Text",
@@ -81,7 +81,7 @@ namespace QuantConnect.Tests.Configuration
         }
 
         [Test]
-        public void ParserNoValueArg()
+        public void PaserNoValueArg()
         {
             var args = new[] { "--force-exchange-always-open" };
 

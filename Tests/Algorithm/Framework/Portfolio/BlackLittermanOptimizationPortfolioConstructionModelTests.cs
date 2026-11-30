@@ -515,7 +515,8 @@ class BLOPCM(BlackLittermanOptimizationPortfolioConstructionModel):
                 Assert.DoesNotThrow(() => returns = _symbolDataDict.FormReturnsMatrix(insights.Select(x => x.Symbol)));
 
                 // Calculate posterior estimate of the mean and uncertainty in the mean
-                var Π = GetEquilibriumReturns(returns, out _);
+                double[,] Σ;
+                var Π = GetEquilibriumReturns(returns, out Σ);
 
                 Assert.IsFalse(double.IsNaN(Π[0]));
 

@@ -40,10 +40,10 @@ namespace QuantConnect.Orders.Serialization
         }
 
         /// <summary>
-        /// Convert the input value to a value to be serialized
+        /// Convert the input value to a value to be serialzied
         /// </summary>
-        /// <param name="value">The input value to be converted before serialization</param>
-        /// <returns>A new instance of TResult that is to be serialized</returns>
+        /// <param name="value">The input value to be converted before serialziation</param>
+        /// <returns>A new instance of TResult that is to be serialzied</returns>
         protected override SerializedOrderEvent Convert(OrderEvent value)
         {
             return new SerializedOrderEvent(value, _algorithmId);

@@ -59,6 +59,7 @@ namespace QuantConnect.Tests.Engine.DataFeeds
             var sumOfDividends = 100m;
             var adjustedTb = tb.Clone(tb.IsFillForward).Normalize(factor, DataNormalizationMode.Adjusted, 0);
 
+            var exchangeHours = SecurityExchangeHours.AlwaysOpen(TimeZones.Utc);
             var offsetProvider = new TimeZoneOffsetProvider(TimeZones.Utc, new DateTime(2020, 5, 21), new DateTime(2020, 5, 22));
 
             var emitTimeUtc = offsetProvider.ConvertToUtc(tb.EndTime);
@@ -86,14 +87,14 @@ namespace QuantConnect.Tests.Engine.DataFeeds
             _config.DataNormalizationMode = DataNormalizationMode.TotalReturn;
             Assert.Throws<ArgumentException>(() =>
                 {
-                    _ = subscriptionData.Data;
+                    var data = subscriptionData.Data;
                 }
             );
 
             _config.DataNormalizationMode = DataNormalizationMode.SplitAdjusted;
             Assert.Throws<ArgumentException>(() =>
                 {
-                    _ = subscriptionData.Data;
+                    var data = subscriptionData.Data;
                 }
             );
         }

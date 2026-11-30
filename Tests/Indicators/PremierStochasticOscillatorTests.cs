@@ -25,8 +25,7 @@ namespace QuantConnect.Tests.Indicators
     {
         protected override IndicatorBase<IBaseDataBar> CreateIndicator()
         {
-            // the test data prices are scaled by 10000
-            RenkoBarSize = 10000m;
+            RenkoBarSize = 1m;
             VolumeRenkoBarSize = 0.5m;
             return new PremierStochasticOscillator("PSO", 8, 5);
         }

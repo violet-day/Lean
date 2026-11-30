@@ -19,7 +19,7 @@ using QuantConnect.Indicators;
 
 namespace QuantConnect.Tests.Indicators
 {
-    [TestFixture, Parallelizable(ParallelScope.Fixtures)]
+    [TestFixture]
     public class HurstExponentTests : CommonIndicatorTests<IndicatorDataPoint>
     {
         protected override IndicatorBase<IndicatorDataPoint> CreateIndicator()

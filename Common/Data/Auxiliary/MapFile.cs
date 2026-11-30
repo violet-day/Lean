@@ -84,8 +84,9 @@ namespace QuantConnect.Data.Auxiliary
                 var dotIndex = firstTicker.LastIndexOf(".", StringComparison.Ordinal);
                 if (dotIndex > 0)
                 {
+                    int value;
                     var number = firstTicker.AsSpan(dotIndex + 1);
-                    if (int.TryParse(number, out _))
+                    if (int.TryParse(number, out value))
                     {
                         firstTicker = firstTicker.Substring(0, dotIndex);
                     }

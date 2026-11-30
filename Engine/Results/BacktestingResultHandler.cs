@@ -14,7 +14,6 @@
  *
 */
 
-using Newtonsoft.Json;
 using QuantConnect.Algorithm;
 using QuantConnect.AlgorithmFactory.Python.Wrappers;
 using QuantConnect.Brokerages;
@@ -75,11 +74,6 @@ namespace QuantConnect.Lean.Engine.Results
         protected bool RunResultsAnalysis { get; set; } = true;
 
         /// <summary>
-        /// The delay after the handler starts before the first result is stored, which also runs the first in-run analysis
-        /// </summary>
-        protected virtual TimeSpan InitialResultStoreDelay { get; } = TimeSpan.FromSeconds(5);
-
-        /// <summary>
         /// A dictionary containing summary statistics
         /// </summary>
         public Dictionary<string, string> FinalStatistics { get; private set; }
@@ -96,7 +90,7 @@ namespace QuantConnect.Lean.Engine.Results
             _chartSeriesCount = new();
 
             // Delay uploading first packet
-            _nextS3Update = StartTime.Add(InitialResultStoreDelay);
+            _nextS3Update = StartTime.AddSeconds(5);
         }
 
         /// <summary>
@@ -230,18 +224,15 @@ namespace QuantConnect.Lean.Engine.Results
                     const int maxOrders = 100;
                     var orderCount = TransactionHandler.Orders.Count;
 
-                    // The in-run analyses enumerate the charts while the algorithm thread keeps sampling them,
-                    // which fails the enumeration, so hand them a copy taken under the chart lock
                     var completeResult = new BacktestResult(new BacktestResultParameters(
-                        CloneCharts(),
+                        Charts,
                         orderCount > maxOrders ? TransactionHandler.Orders.Skip(orderCount - maxOrders).ToDictionary() : TransactionHandler.Orders.ToDictionary(),
                         Algorithm.Transactions.TransactionRecord,
                         new Dictionary<string, string>(),
                         runtimeStatistics,
                         new Dictionary<string, AlgorithmPerformance>(),
                         // we store the last 100 order events, the final packet will contain the full list
-                        TransactionHandler.OrderEvents.Reverse().Take(100).ToList(), state: GetAlgorithmState(),
-                        serverStatistics: serverStatistics));
+                        TransactionHandler.OrderEvents.Reverse().Take(100).ToList(), state: GetAlgorithmState()));
 
                     if (RunResultsAnalysis)
                     {
@@ -339,26 +330,27 @@ namespace QuantConnect.Lean.Engine.Results
                     // Get Storage Location:
                     var key = $"{AlgorithmId}.json";
 
-                    // The charts are a snapshot taken under the chart lock, so they are cleaned up and stored without another copy
-                    if (result.Results.Charts.TryGetValue(PortfolioMarginKey, out var marginChart))
+                    BacktestResult results;
+                    lock (ChartLock)
                     {
-                        PortfolioMarginChart.RemoveSinglePointSeries(marginChart);
+                        results = new BacktestResult(new BacktestResultParameters(
+                            result.Results.Charts.ToDictionary(x => x.Key, x => x.Value.Clone()),
+                            result.Results.Orders,
+                            result.Results.ProfitLoss,
+                            result.Results.Statistics,
+                            result.Results.RuntimeStatistics,
+                            result.Results.RollingWindow,
+                            null, // null order events, we store them separately
+                            result.Results.TotalPerformance,
+                            result.Results.AlgorithmConfiguration,
+                            result.Results.State,
+                            result.Results.Analysis));
+
+                        if (result.Results.Charts.TryGetValue(PortfolioMarginKey, out var marginChart))
+                        {
+                            PortfolioMarginChart.RemoveSinglePointSeries(marginChart);
+                        }
                     }
-
-                    var results = new BacktestResult(new BacktestResultParameters(
-                        result.Results.Charts,
-                        result.Results.Orders,
-                        result.Results.ProfitLoss,
-                        result.Results.Statistics,
-                        result.Results.RuntimeStatistics,
-                        result.Results.RollingWindow,
-                        null, // null order events, we store them separately
-                        result.Results.TotalPerformance,
-                        result.Results.AlgorithmConfiguration,
-                        result.Results.State,
-                        result.Results.Analysis,
-                        result.Results.ServerStatistics));
-
                     // Save results
                     SaveResults(key, results);
 
@@ -389,8 +381,7 @@ namespace QuantConnect.Lean.Engine.Results
                 if (Algorithm != null)
                 {
                     //Convert local dictionary:
-                    // The algorithm thread can still be sampling when it was stopped for exceeding a limit
-                    var charts = CloneCharts();
+                    var charts = new Dictionary<string, Chart>(Charts);
                     var orders = new Dictionary<int, Order>(TransactionHandler.Orders);
                     var profitLoss = new SortedDictionary<DateTime, decimal>(Algorithm.Transactions.TransactionRecord);
                     var statisticsResults = GenerateStatisticsResults(charts, profitLoss, _capacityEstimate);
@@ -408,7 +399,7 @@ namespace QuantConnect.Lean.Engine.Results
                     result = new BacktestResultPacket(_job,
                         new BacktestResult(new BacktestResultParameters(charts, orders, profitLoss, statisticsResults.Summary, runtime,
                             statisticsResults.RollingPerformances, orderEvents, statisticsResults.TotalPerformance,
-                            CreateAlgorithmConfiguration(_job), GetAlgorithmState(endTime))),
+                            AlgorithmConfiguration.Create(Algorithm, _job), GetAlgorithmState(endTime))),
                         Algorithm.EndDate, Algorithm.StartDate);
                 }
                 else
@@ -420,18 +411,14 @@ namespace QuantConnect.Lean.Engine.Results
                 result.ProcessingTime = (endTime - StartTime).TotalSeconds;
                 result.DateFinished = DateTime.Now;
                 result.Progress = 1;
-                // set the server statistics before storing the results, so they are included in the summary and final stored result, like in live
-                result.Results.ServerStatistics = GetServerStatistics(endTime);
 
                 StoreInsights();
-
-                StoreDataMonitorReport();
 
                 // Save summary results
                 SaveResults($"{AlgorithmId}-summary.json", CreateResultSummary(result));
 
-                // Run backtest analyzer, unless the algorithm failed to load and there is nothing to analyze
-                if (RunResultsAnalysis && AlgorithmInstance != null)
+                // Run backtest analyzer
+                if (RunResultsAnalysis)
                 {
                     var logs = CloneLogs();
                     // The final analysis reuses the speed metrics accumulated by the in-run analyzer,
@@ -451,6 +438,7 @@ namespace QuantConnect.Lean.Engine.Results
                 //Place result into storage.
                 StoreResult(result);
 
+                result.Results.ServerStatistics = GetServerStatistics(endTime);
                 //Second, send the truncated packet:
                 MessagingHandler.Send(result);
 
@@ -460,25 +448,6 @@ namespace QuantConnect.Lean.Engine.Results
             {
                 Log.Error(err);
             }
-        }
-
-        /// <summary>
-        /// Stores the data monitor report, see <see cref="DataMonitor"/>
-        /// </summary>
-        /// <remarks>Invoked once the backtest ends, after the data monitor exited. The report names the request files
-        /// the data monitor wrote next to it in the results destination folder. We keep the file name the data monitor
-        /// used, consumers like the local platform expect it</remarks>
-        protected virtual void StoreDataMonitorReport()
-        {
-            var report = DataMonitor?.Report;
-            if (report == null)
-            {
-                // no data request was monitored
-                return;
-            }
-
-            var timestamp = DateTime.UtcNow.ToStringInvariant("yyyyMMddHHmmssfff");
-            File.WriteAllText(GetResultsPath($"data-monitor-report-{timestamp}.json"), JsonConvert.SerializeObject(report, Formatting.None));
         }
 
         /// <summary>
@@ -526,17 +495,6 @@ namespace QuantConnect.Lean.Engine.Results
         }
 
         /// <summary>
-        /// Takes a snapshot of the charts under the chart lock.
-        /// </summary>
-        private Dictionary<string, Chart> CloneCharts()
-        {
-            lock (ChartLock)
-            {
-                return Charts.ToDictionary(x => x.Key, x => x.Value.Clone());
-            }
-        }
-
-        /// <summary>
         /// Sends the in-run analysis findings to the browser in their own packet.
         /// </summary>
         /// <param name="findings">The accumulated in-run analysis findings, or null if the analysis could not run</param>
@@ -553,7 +511,7 @@ namespace QuantConnect.Lean.Engine.Results
         }
 
         /// <summary>
-        /// Set the Algorithm instance for this result.
+        /// Set the Algorithm instance for ths result.
         /// </summary>
         /// <param name="algorithm">Algorithm we're working on.</param>
         /// <param name="startingPortfolioValue">Algorithm starting capital for statistics calculations</param>
@@ -822,7 +780,7 @@ namespace QuantConnect.Lean.Engine.Results
         {
             lock (RuntimeStatistics)
             {
-                TrySetRuntimeStatistic(key, value);
+                RuntimeStatistics[key] = value;
             }
         }
 
@@ -938,9 +896,10 @@ namespace QuantConnect.Lean.Engine.Results
                 RuntimeStatistics = result.Results.RuntimeStatistics,
                 AlgorithmConfiguration = result.Results.AlgorithmConfiguration,
             };
+            CandlestickSeries equity = null;
             if (result.Results.Charts != null && result.Results.Charts.TryGetValue(StrategyEquityKey, out var chart) && chart.Series.TryGetValue(EquityKey, out var series))
             {
-                var equity = (CandlestickSeries)series;
+                equity = (CandlestickSeries)series;
                 var samplePeriod = Math.Min(7, series.Values.Count / 100);
                 if (samplePeriod > 1)
                 {

@@ -46,7 +46,7 @@ namespace QuantConnect.Orders.Fills
         ///     of the previous tradebar when making a sell (buy) request. Following the behaviour of
         ///     <see cref="StopLimitFill"/>, current quote information is used when determining fill parameters
         ///     (e.g., price, quantity) as the tradebar containing the incoming data is not yet consolidated.
-        ///     This conservative approach, however, can lead to trades not occurring as would be expected when
+        ///     This conservative approach, however, can lead to trades not occuring as would be expected when
         ///     compared to future consolidated data.
         /// </remarks>
         public override OrderEvent LimitIfTouchedFill(Security asset, LimitIfTouchedOrder order)
@@ -303,12 +303,6 @@ namespace QuantConnect.Orders.Fills
             // do not fill on stale data
             if (pricesEndTime <= order.Time) return fill;
 
-            // the whole bar is after the stop triggered, so the limit leg fills like a resting limit order
-            if (IsEntirelyAfterStopTriggered(asset, order, prices))
-            {
-                return LimitFill(asset, order, order.LimitPrice);
-            }
-
             //Check if the Stop Order was filled: opposite to a limit order
             switch (order.Direction)
             {
@@ -319,7 +313,6 @@ namespace QuantConnect.Orders.Fills
                         if (!order.StopTriggered)
                         {
                             order.StopTriggered = true;
-                            order.StopTriggeredTime = pricesEndTime;
                             Parameters.OnOrderUpdated(order);
                         }
 
@@ -342,7 +335,6 @@ namespace QuantConnect.Orders.Fills
                         if (!order.StopTriggered)
                         {
                             order.StopTriggered = true;
-                            order.StopTriggeredTime = pricesEndTime;
                             Parameters.OnOrderUpdated(order);
                         }
 
@@ -393,18 +385,6 @@ namespace QuantConnect.Orders.Fills
         /// <seealso cref="MarketFill(Security, MarketOrder)"/></remarks>
         public override OrderEvent LimitFill(Security asset, LimitOrder order)
         {
-            return LimitFill(asset, order, order.LimitPrice);
-        }
-
-        /// <summary>
-        /// Limit fill model implementation for Equity, shared by the limit leg of stop limit orders
-        /// </summary>
-        /// <param name="asset">Security asset we're filling</param>
-        /// <param name="order">Order packet to model</param>
-        /// <param name="limitPrice">The limit price to fill at</param>
-        /// <returns>Order fill information detailing the average price and quantity filled.</returns>
-        private OrderEvent LimitFill(Security asset, Order order, decimal limitPrice)
-        {
             //Initialise;
             var utcTime = asset.LocalTime.ConvertToUtc(asset.Exchange.TimeZone);
             var fill = new OrderEvent(order, utcTime, OrderFee.Zero);
@@ -431,17 +411,17 @@ namespace QuantConnect.Orders.Fills
             switch (order.Direction)
             {
                 case OrderDirection.Buy:
-                    if (tradeBar.Low < limitPrice)
+                    if (tradeBar.Low < order.LimitPrice)
                     {
                         // assume the order completely filled
                         // TODO: Add separate DepthLimited fill partial order quantities based on tick quantity / bar.Volume available.
                         fill.FillQuantity = order.Quantity;
                         fill.Status = OrderStatus.Filled;
 
-                        fill.FillPrice = limitPrice;
+                        fill.FillPrice = order.LimitPrice;
 
                         // Favorable gap case: if the bar opens below the limit price, fill at open price
-                        if (tradeBar.Open < limitPrice)
+                        if (tradeBar.Open < order.LimitPrice)
                         {
                             fill.FillPrice = tradeBar.Open;
                             fill.Message = Messages.EquityFillModel.FilledWithOpenDueToFavorableGap(asset, tradeBar);
@@ -450,17 +430,17 @@ namespace QuantConnect.Orders.Fills
                     }
                     break;
                 case OrderDirection.Sell:
-                    if (tradeBar.High > limitPrice)
+                    if (tradeBar.High > order.LimitPrice)
                     {
                         // Assume the order completely filled
                         // TODO: Add separate DepthLimited fill partial order quantities based on tick quantity / bar.Volume available.
                         fill.FillQuantity = order.Quantity;
                         fill.Status = OrderStatus.Filled;
 
-                        fill.FillPrice = limitPrice;
+                        fill.FillPrice = order.LimitPrice;
 
                         // Favorable gap case: if the bar opens above the limit price, fill at open price
-                        if (tradeBar.Open > limitPrice)
+                        if (tradeBar.Open > order.LimitPrice)
                         {
                             fill.FillPrice = tradeBar.Open;
                             fill.Message = Messages.EquityFillModel.FilledWithOpenDueToFavorableGap(asset, tradeBar);
@@ -1041,7 +1021,7 @@ namespace QuantConnect.Orders.Fills
 
         /// <summary>
         /// This is required due to a limitation in PythonNet to resolved
-        /// overridden methods. <see cref="GetPrices"/>
+        /// overriden methods. <see cref="GetPrices"/>
         /// </summary>
         protected override Prices GetPricesCheckingPythonWrapper(Security asset, OrderDirection direction)
         {

@@ -13,7 +13,7 @@
  * limitations under the License.
 */
 
-using QuantConnect.Util;
+using Common.Util;
 using QuantConnect.Python;
 using System;
 using System.Collections.Generic;
@@ -85,7 +85,7 @@ namespace QuantConnect.Data.Market
             }
             set
             {
-                ClearCache();
+                _items = null;
                 base[symbol] = value;
             }
         }

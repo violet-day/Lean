@@ -162,12 +162,6 @@ namespace QuantConnect.Api
         public IDictionary<string, string> RuntimeStatistics { get; set; }
 
         /// <summary>
-        /// Server status information, including CPU/RAM usage, etc...
-        /// </summary>
-        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
-        public IDictionary<string, string> ServerStatistics { get; set; }
-
-        /// <summary>
         /// A power gauge for backtests, time and parameters to estimate the overfitting risk
         /// </summary>
         public ResearchGuide ResearchGuide { get; set; }
@@ -212,11 +206,6 @@ namespace QuantConnect.Api
         /// </summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public IReadOnlyList<Analysis> Analysis { get; set; }
-
-        /// <summary>
-        /// Indicates if the backtest is run under debugging mode
-        /// </summary>
-        public bool Debugging { get; set; }
     }
 
     /// <summary>

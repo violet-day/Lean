@@ -36,7 +36,7 @@ namespace QuantConnect.Algorithm.CSharp
         private Security _security;
         private Queue<DateTime> _tradableDates;
         private bool _securityWasRemoved;
-        private Dictionary<Security, int> _securityInitializationCounts = new();
+        private Dictionary<Security, int> _securityInializationCounts = new();
 
         protected virtual DateTime StartTimeToUse => new DateTime(2013, 10, 05);
 
@@ -49,11 +49,11 @@ namespace QuantConnect.Algorithm.CSharp
 
             var seeder = new FuncSecuritySeeder((security) =>
             {
-                if (!_securityInitializationCounts.TryGetValue(security, out var count))
+                if (!_securityInializationCounts.TryGetValue(security, out var count))
                 {
                     count = 0;
                 }
-                _securityInitializationCounts[security] = count + 1;
+                _securityInializationCounts[security] = count + 1;
 
                 Debug($"[{Time}] Seeding {security.Symbol}");
                 return GetLastKnownPrices(security);
@@ -78,7 +78,7 @@ namespace QuantConnect.Algorithm.CSharp
                 }
 
                 // Before we remove the security let's check that it was not initialized again
-                AssertSecurityInitializationCount(_securityInitializationCounts, _security);
+                AssertSecurityInitializationCount(_securityInializationCounts, _security);
 
                 // Remove the security every day
                 Debug($"[{Time}] Removing the security");
@@ -98,7 +98,7 @@ namespace QuantConnect.Algorithm.CSharp
 
         private Security AddSecurityImpl()
         {
-            _securityInitializationCounts.Clear();
+            _securityInializationCounts.Clear();
             var security = AddSecurity();
 
             if (_security != null && !ReferenceEquals(_security, security))
@@ -106,7 +106,7 @@ namespace QuantConnect.Algorithm.CSharp
                 throw new RegressionTestException($"Expected the security to be the same as the original security");
             }
 
-            AssertSecurityInitializationCount(_securityInitializationCounts, security);
+            AssertSecurityInitializationCount(_securityInializationCounts, security);
 
             return security;
         }
@@ -160,14 +160,14 @@ namespace QuantConnect.Algorithm.CSharp
             }
         }
 
-        protected virtual void AssertSecurityInitializationCount(Dictionary<Security, int>  securityInitializationCounts, Security security)
+        protected virtual void AssertSecurityInitializationCount(Dictionary<Security, int>  securityInializationCounts, Security security)
         {
-            if (securityInitializationCounts.Count != 1)
+            if (securityInializationCounts.Count != 1)
             {
-                throw new RegressionTestException($"Expected only one security to be initialized. Got {securityInitializationCounts.Count}");
+                throw new RegressionTestException($"Expected only one security to be initialized. Got {securityInializationCounts.Count}");
             }
 
-            if (!securityInitializationCounts.TryGetValue(security, out var count) || count != 1)
+            if (!securityInializationCounts.TryGetValue(security, out var count) || count != 1)
             {
                 throw new RegressionTestException($"Expected the security to be initialized once and once only, " +
                     $"but was initialized {count} times");

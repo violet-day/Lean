@@ -90,17 +90,17 @@ namespace QuantConnect.Tests.Algorithm.Framework.Portfolio
             AssertTargets(actualTargets, new[] {new PortfolioTarget(Symbols.SPY, 0)});
         }
 
-        public override IPortfolioConstructionModel GetPortfolioConstructionModel(Language language, dynamic parameter = null)
+        public override IPortfolioConstructionModel GetPortfolioConstructionModel(Language language, dynamic paramenter = null)
         {
             if (language == Language.CSharp)
             {
-                return new InsightWeightingPortfolioConstructionModel(parameter);
+                return new InsightWeightingPortfolioConstructionModel(paramenter);
             }
 
             using (Py.GIL())
             {
                 const string name = nameof(InsightWeightingPortfolioConstructionModel);
-                var instance = Py.Import(name).GetAttr(name).Invoke(((object)parameter).ToPython());
+                var instance = Py.Import(name).GetAttr(name).Invoke(((object)paramenter).ToPython());
                 return new PortfolioConstructionModelPythonWrapper(instance);
             }
         }

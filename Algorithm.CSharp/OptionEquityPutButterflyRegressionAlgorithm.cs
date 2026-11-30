@@ -62,14 +62,14 @@ namespace QuantConnect.Algorithm.CSharp
                     var expectedMarginUsage = 0;
                     if (expectedMarginUsage != Portfolio.TotalMarginUsed)
                     {
-                        throw new RegressionTestException("Unexpected margin used!");
+                        throw new RegressionTestException("Unexpect margin used!");
                     }
 
-                    // we paid the ask and value using the assets price
+                    // we payed the ask and value using the assets price
                     var priceSpreadDifference = GetPriceSpreadDifference(lowerPut.Symbol, middlePut.Symbol, highestPut.Symbol);
                     if (initialMargin != (freeMarginPostTrade + expectedMarginUsage + _paidFees - priceSpreadDifference))
                     {
-                        throw new RegressionTestException("Unexpected margin remaining!");
+                        throw new RegressionTestException("Unexpect margin remaining!");
                     }
                 }
             }

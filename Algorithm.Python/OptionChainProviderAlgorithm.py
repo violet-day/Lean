@@ -14,7 +14,7 @@
 from AlgorithmImports import *
 
 ### <summary>
-### Demonstration of the Option Chain Provider -- a much faster mechanism for manually specifying the option contracts you'd like to receive
+### Demonstration of the Option Chain Provider -- a much faster mechanism for manually specifying the option contracts you'd like to recieve
 ### data for and manually subscribing to them.
 ### </summary>
 ### <meta name="tag" content="strategy example" />

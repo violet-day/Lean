@@ -31,7 +31,7 @@ namespace QuantConnect.Indicators
         private readonly int _period;
 
         /// <summary>
-        /// Identity indicator for price
+        /// Indentity indicator for price
         /// </summary>
         protected Identity Price { get; }
 

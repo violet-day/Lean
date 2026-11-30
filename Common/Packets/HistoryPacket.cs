@@ -174,7 +174,7 @@ namespace QuantConnect.Packets
     }
 
     /// <summary>
-    /// Specifies an error message in a history result
+    /// Specfies an error message in a history result
     /// </summary>
     public class ErrorHistoryResult : HistoryResult
     {

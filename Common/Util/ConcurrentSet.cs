@@ -79,7 +79,7 @@ namespace QuantConnect.Util
             {
                 foreach (var item in otherSet)
                 {
-                    // won't overwrite existing references of same key
+                    // wont overwrite existing references of same key
                     AddImpl(item);
                 }
             }

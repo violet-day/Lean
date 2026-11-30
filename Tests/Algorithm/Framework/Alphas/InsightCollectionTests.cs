@@ -94,7 +94,7 @@ namespace QuantConnect.Tests.Algorithm.Framework.Alphas
             var collection = new InsightCollection();
             Assert.Throws<KeyNotFoundException>(() =>
             {
-                _ = collection[Symbols.AAPL];
+                var insight = collection[Symbols.AAPL];
             });
         }
 
@@ -168,7 +168,7 @@ namespace QuantConnect.Tests.Algorithm.Framework.Alphas
                 Assert.AreEqual(--insightCount, collection.Count);
             }
 
-            // re-add the first insight
+            // readd the first insight
             var firstInsight = insights[0];
             collection.Add(firstInsight);
             Assert.AreEqual(1, collection.Count);

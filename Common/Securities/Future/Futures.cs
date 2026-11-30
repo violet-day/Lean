@@ -156,7 +156,7 @@ namespace QuantConnect.Securities
             public const string RUB = "6R";
 
             /// <summary>
-            /// Brazilian Real Futures
+            /// Brazillian Real Futures
             /// </summary>
             /// <returns>The symbol</returns>
             public const string BRL = "6L";
@@ -1357,18 +1357,6 @@ namespace QuantConnect.Securities
             /// </summary>
             /// <returns>The symbol</returns>
             public const string MicroY5TreasuryBond = "5YY";
-
-            /// <summary>
-            /// Micro Ultra 10-Year U.S. Treasury Note Futures
-            /// </summary>
-            /// <returns>The symbol</returns>
-            public const string MicroUltraTenYearUSTreasuryNote = "MTN";
-
-            /// <summary>
-            /// Micro Ultra U.S. Treasury Bond Futures
-            /// </summary>
-            /// <returns>The symbol</returns>
-            public const string MicroUltraUSTreasuryBond = "MWN";
         }
 
         /// <summary>
@@ -1806,11 +1794,6 @@ namespace QuantConnect.Securities
             /// Silver 5000 Oz Futures
             /// </summary>
             public const string Silver5000Oz = "ZI";
-
-            /// <summary>
-            /// 1-Ounce Gold Futures
-            /// </summary>
-            public const string OneOunceGold = "1OZ";
         }
 
         /// <summary>

@@ -19,6 +19,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading;
 using QuantConnect.Configuration;
 using QuantConnect.Interfaces;
@@ -111,6 +112,7 @@ namespace QuantConnect.Lean.Engine.Storage
         }
 
         private Timer _persistenceTimer;
+        private Regex _pathRegex = new(@"^\.?[a-zA-Z0-9\\/_#\-\$= ]+\.?[a-zA-Z0-9]*$", RegexOptions.Compiled);
         private readonly ConcurrentDictionary<string, ObjectStoreEntry> _storage = new();
         private readonly object _persistLock = new object();
 
@@ -290,14 +292,7 @@ namespace QuantConnect.Lean.Engine.Storage
             // Ensure we have the key, also takes care of null or improper access
             if (!ContainsKey(path))
             {
-                // list the available keys so a near-miss (typo, wrong extension) is visible in the error itself
-                var keys = Keys;
-                var sample = string.Join(", ", keys.Take(10).Select(key => $"'{key}'"));
-                if (keys.Count > 10)
-                {
-                    sample += ", ...";
-                }
-                throw new KeyNotFoundException($"Object with path '{path}' was not found in the current project. Keys: [{sample}]. " +
+                throw new KeyNotFoundException($"Object with path '{path}' was not found in the current project. " +
                     "Please use ObjectStore.ContainsKey(key) to check if an object exists before attempting to read."
                 );
             }
@@ -331,7 +326,15 @@ namespace QuantConnect.Lean.Engine.Storage
             {
                 throw new InvalidOperationException($"LocalObjectStore.SaveBytes(): {NoWritePermissionsError}");
             }
-            ObjectStore.ValidateKey(path);
+            else if (!_pathRegex.IsMatch(path))
+            {
+                throw new ArgumentException($"LocalObjectStore: path is not supported: '{path}'");
+            }
+            else if (path.Count(c => c == '/') > 100 || path.Count(c => c == '\\') > 100)
+            {
+                // just in case
+                throw new ArgumentException($"LocalObjectStore: path is not supported: '{path}'");
+            }
 
             // after we check the regex
             path = NormalizePath(path);
@@ -489,7 +492,7 @@ namespace QuantConnect.Lean.Engine.Storage
             }
             else
             {
-                // Persist to ensure our files are up to date
+                // Persist to ensure pur files are up to date
                 Persist();
             }
 
@@ -552,7 +555,7 @@ namespace QuantConnect.Lean.Engine.Storage
         }
 
         /// <summary>
-        /// Gets a file path for a given path.
+        /// Get's a file path for a given path.
         /// Internal use only because it does not guarantee the existence of the file.
         /// </summary>
         protected string PathForKey(string path)

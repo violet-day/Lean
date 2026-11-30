@@ -39,10 +39,10 @@ namespace QuantConnect.Algorithm.CSharp
             SetCash(1000000);
 
             var equity = AddEquity("SPY", Resolution.Tick, Market.USA);
-            Consolidate(equity.Symbol, Resolution.Tick, TickType.Quote, (Tick tick) => OnQuoteTick(tick));
+            var quoteConsolidator = Consolidate(equity.Symbol, Resolution.Tick, TickType.Quote, (Tick tick) => OnQuoteTick(tick));
             _thereIsAtLeastOneQuoteTick = false;
 
-            Consolidate(equity.Symbol, Resolution.Tick, TickType.Trade, (Tick tick) => OnTradeTick(tick));
+            var tradeConsolidator = Consolidate(equity.Symbol, Resolution.Tick, TickType.Trade, (Tick tick) => OnTradeTick(tick));
             _thereIsAtLeastOneTradeTick = false;
 
             // TickConsolidators with max count

@@ -43,7 +43,7 @@ namespace QuantConnect.Algorithm.CSharp
             // will get delisted
             AddEquity("AAA.1");
 
-            // gets remapped
+            // get's remapped
             AddEquity("SPWR");
 
             // has a split & dividends

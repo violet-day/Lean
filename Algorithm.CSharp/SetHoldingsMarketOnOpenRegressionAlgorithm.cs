@@ -46,7 +46,7 @@ namespace QuantConnect.Algorithm.CSharp
                 if (Securities[_aapl].HasData)
                 {
                     SetHoldings(_aapl, 1);
-                    Transactions.GetOpenOrderTickets(_aapl).Single();
+                    var orderTicket = Transactions.GetOpenOrderTickets(_aapl).Single();
                 }
             }
         }
@@ -55,7 +55,7 @@ namespace QuantConnect.Algorithm.CSharp
         {
             if (orderEvent.Status == OrderStatus.Submitted)
             {
-                Transactions.GetOpenOrderTickets(_aapl).Single();
+                var orderTickets = Transactions.GetOpenOrderTickets(_aapl).Single();
             }
             else
             {

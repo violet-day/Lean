@@ -28,7 +28,7 @@ class AuxiliaryDataHandlersRegressionAlgorithm(QCAlgorithm):
         # will get delisted
         self.add_equity("AAA.1")
 
-        # gets remapped
+        # get's remapped
         self.add_equity("SPWR")
 
         # has a split & dividends

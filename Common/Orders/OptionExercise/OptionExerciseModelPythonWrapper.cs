@@ -29,7 +29,7 @@ namespace QuantConnect.Orders.OptionExercise
         /// <summary>
         /// Creates a new instance
         /// </summary>
-        /// <param name="model">The python model to wrap</param>
+        /// <param name="model">The python model to wrapp</param>
         public OptionExerciseModelPythonWrapper(PyObject model)
             : base(model)
         {

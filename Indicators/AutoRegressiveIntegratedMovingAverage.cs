@@ -23,7 +23,7 @@ using MathNet.Numerics.LinearRegression;
 namespace QuantConnect.Indicators
 {
     /// <summary>
-    /// An Autoregressive Integrated Moving Average (ARIMA) is a time series model which can be used to describe a set of data.
+    /// An Autoregressive Intergrated Moving Average (ARIMA) is a time series model which can be used to describe a set of data.
     /// In particular,with Xₜ representing the series, the model assumes the data are of form
     /// (after differencing <see cref="_diffOrder" /> times):
     /// <para>
@@ -131,14 +131,9 @@ namespace QuantConnect.Indicators
                     "currently available fitting methods.");
             }
 
-            // ComputeNextValue indexes arrayData and _residuals up to 2 * maOrder, over a
-            // series DifferenceSeries shortens only when diffOrder is positive.
-            var shortest = Math.Max(arOrder, maOrder > 0 ? (2 * maOrder) + 1 : 0)
-                + Math.Max(diffOrder, 0);
-            if (period < shortest)
+            if (period < Math.Max(arOrder, maOrder))
             {
-                throw new ArgumentException($"Period parameter for ARIMA({arOrder}, {diffOrder}, " +
-                    $"{maOrder}) indicator must be at least {shortest} but was {period}");
+                throw new ArgumentException("Period must exceed both arOrder and maOrder");
             }
 
             _arOrder = arOrder;
@@ -267,25 +262,19 @@ namespace QuantConnect.Indicators
         {
             var appendedData = new List<double[]>();
             var laggedErrors = LaggedSeries(_maOrder, _residuals.ToArray());
-            // lags[i] is the AR row for time i + _arOrder and laggedErrors[j] the MA row for
-            // time j + _maOrder, so the two are only the same row when the orders match.
-            // Walking laggedErrors and indexing lags by the same counter ran off the end of
-            // lags whenever _arOrder > _maOrder, and paired rows from different times when
-            // it was the other way round.
-            var offset = Math.Max(_arOrder, _maOrder);
-            for (var t = offset; t < data.Length; t++)
+            for (var i = 0; i < laggedErrors.Length; i++)
             {
-                var doubles = lags[t - _arOrder].ToList();
-                doubles.AddRange(laggedErrors[t - _maOrder]);
+                var doubles = lags[i].ToList();
+                doubles.AddRange(laggedErrors[i]);
                 appendedData.Add(doubles.ToArray());
             }
 
-            double[] maFits;
+            double[] maFits = default;
             if (HandleExceptions)
             {
                 try
                 {
-                    maFits = Fit.MultiDim(appendedData.ToArray(), data.Skip(offset).ToArray(),
+                    maFits = Fit.MultiDim(appendedData.ToArray(), data.Skip(_maOrder).ToArray(),
                 method: DirectRegressionMethod.NormalEquations, intercept: _intercept);
                 }
                 catch (Exception ex)
@@ -297,31 +286,29 @@ namespace QuantConnect.Indicators
                     }
 
                     // The method Fit.MultiDim takes the appendedData array of mxn(m rows, n columns), computes its
-                    // transpose of size nxm, and then multiplies the transpose with the original matrix, so the
+                    // transpose of size nxm, and then multiplies the tranpose with the original matrix, so the
                     // resultant matrix is of size nxn. Then a linear system Ax=b is solved where A is the
                     // aforementioned matrix and b is the data. Thus, the size of the response x is n
                     //
                     // It's worth saying that if intercept flag is set to true, the number of columns of the initial
                     // matrix (appendedData) is increased in one. For more information, please see the implementation
                     // of Fit.MultiDim() method (Ctrl + right click)
-                    // Each row is _arOrder AR lags followed by _maOrder lagged errors, which
-                    // is the width even when there are no rows at all to read it off.
-                    var size = _arOrder + _maOrder + (_intercept ? 1 : 0);
+                    var size = appendedData.ToArray()[0].Length + (_intercept ? 1 : 0);
                     maFits = new double[size];
                 }
             }
             else
             {
-                maFits = Fit.MultiDim(appendedData.ToArray(), data.Skip(offset).ToArray(),
+                maFits = Fit.MultiDim(appendedData.ToArray(), data.Skip(_maOrder).ToArray(),
                 method: DirectRegressionMethod.NormalEquations, intercept: _intercept);
             }
 
-            for (var i = offset; i < data.Length; i++) // Calculate the error assoc. with model.
+            for (var i = _maOrder; i < data.Length; i++) // Calculate the error assoc. with model.
             {
                 var paramVector = _intercept
                     ? Vector.Build.Dense(maFits.Skip(1).ToArray())
                     : Vector.Build.Dense(maFits);
-                var residual = data[i] - Vector.Build.Dense(appendedData[i - offset]).DotProduct(paramVector);
+                var residual = data[i] - Vector.Build.Dense(appendedData[i - _maOrder]).DotProduct(paramVector);
                 errorMa += Math.Pow(residual, 2);
             }
 
@@ -367,14 +354,12 @@ namespace QuantConnect.Indicators
                     }
 
                     // The method Fit.MultiDim takes the lags array of mxn(m rows, n columns), computes its
-                    // transpose of size nxm, and then multiplies the transpose with the original matrix, so the
+                    // transpose of size nxm, and then multiplies the tranpose with the original matrix, so the
                     // resultant matrix is of size nxn. Then a linear system Ax=b is solved where A is the
                     // aforementioned matrix and b is the data. Thus, the size of the response x is n
                     //
                     // For more information, please see the implementation of Fit.MultiDim() method (Ctrl + right click)
-                    // Each row holds _arOrder lags, and reading that width off row zero threw
-                    // when the fit had failed because there were no rows at all.
-                    var size = _arOrder;
+                    var size = lags.ToArray()[0].Length;
                     arFits = new double[size];
                 }
             }

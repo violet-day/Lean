@@ -182,8 +182,9 @@ namespace QuantConnect.Algorithm.CSharp
 
             public void Update()
             {
-                TryEnter(out _);
-                TryExit(out _);
+                OrderTicket ticket;
+                TryEnter(out ticket);
+                TryExit(out ticket);
             }
 
             public bool TryEnter(out OrderTicket ticket)

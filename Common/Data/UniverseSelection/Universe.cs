@@ -350,7 +350,8 @@ namespace QuantConnect.Data.UniverseSelection
         {
             if (CanRemoveMember(utcTime, security))
             {
-                return Securities.TryRemove(security.Symbol, out _);
+                Member member;
+                return Securities.TryRemove(security.Symbol, out member);
             }
             return false;
         }

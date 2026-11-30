@@ -24,7 +24,7 @@ namespace QuantConnect.Algorithm.CSharp
     public class ContinuousFutureRolloverHourExchangeTimeZoneAheadOfDataWithInitialSeedRegressionAlgorithm
         : ContinuousFutureRolloverHourExchangeTimeZoneAheadOfDataRegressionAlgorithm
     {
-        protected override bool SeedInitialPrices => true;
+        protected override bool SeedIntialPrices => true;
 
         /// <summary>
         /// Data Points count of the algorithm history

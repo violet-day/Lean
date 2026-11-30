@@ -24,7 +24,7 @@ using QuantConnect.Interfaces;
 namespace QuantConnect.Algorithm.CSharp
 {
     /// <summary>
-    /// Demonstrates the use of <see cref="VolumeRenkoConsolidator"/> for creating constant volume bar
+    /// Demostrates the use of <see cref="VolumeRenkoConsolidator"/> for creating constant volume bar
     /// </summary>
     /// <meta name="tag" content="renko" />
     /// <meta name="tag" content="using data" />

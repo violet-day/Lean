@@ -55,7 +55,7 @@ namespace QuantConnect.Tests.Indicators
         }
 
         [Test]
-        public void DivisionByZero()
+        public void DivisonByZero()
         {
             var indicator = CreateIndicator();
 

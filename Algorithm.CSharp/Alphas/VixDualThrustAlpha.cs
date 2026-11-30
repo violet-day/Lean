@@ -139,6 +139,7 @@ namespace QuantConnect.Algorithm.CSharp.Alphas
 
             foreach (var symbolData in _symbolDataBySymbol.Values)
             {
+                var range = symbolData.Range;
                 var symbol = symbolData.Symbol;
                 var security = algorithm.Securities[symbol];
 
@@ -177,10 +178,11 @@ namespace QuantConnect.Algorithm.CSharp.Alphas
             // added
             foreach (var added in changes.AddedSecurities)
             {
-                if (!_symbolDataBySymbol.TryGetValue(added.Symbol, out _))
+                SymbolData symbolData;
+                if (!_symbolDataBySymbol.TryGetValue(added.Symbol, out symbolData))
                 {
                     // add symbol/symbolData pair to collection
-                    var symbolData = new SymbolData(_rangePeriod, _consolidatorTimeSpan)
+                    symbolData = new SymbolData(_rangePeriod, _consolidatorTimeSpan)
                     {
                         Symbol = added.Symbol,
                         K1 = _k1,

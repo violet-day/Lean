@@ -52,8 +52,7 @@ namespace QuantConnect.Orders.OptionExercise
             )
             {
                 IsAssignment = isAssignment,
-                IsInTheMoney = inTheMoney,
-                OrderType = order.Type
+                IsInTheMoney = inTheMoney
             };
 
             // TODO : Support Manual Exercise of OTM contracts [ inTheMoney = false ]
@@ -71,7 +70,7 @@ namespace QuantConnect.Orders.OptionExercise
                     exerciseQuantity,
                     OrderFee.Zero,
                     isAssignment ? Messages.DefaultExerciseModel.OptionAssignment : Messages.DefaultExerciseModel.OptionExercise
-                ) { IsInTheMoney = true, OrderType = order.Type };
+                ) { IsInTheMoney = true };
             }
         }
     }

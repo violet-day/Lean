@@ -39,7 +39,7 @@ namespace QuantConnect.Data.Fundamental
         private readonly EarningReports _earningReports;
 
         /// <summary>
-        /// Gets the fundamental instance provider for the requested symbol
+        /// Get's the fundamental instance provider for the requested symbol
         /// </summary>
         /// <param name="symbol">The requested symbol</param>
         /// <returns>The unique instance provider</returns>

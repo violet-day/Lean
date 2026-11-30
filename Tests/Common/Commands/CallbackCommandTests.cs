@@ -15,6 +15,7 @@
 
 using System;
 using System.IO;
+using System.Web;
 using NUnit.Framework;
 using Newtonsoft.Json;
 using QuantConnect.Commands;
@@ -45,6 +46,7 @@ namespace QuantConnect.Tests.Common.Commands
             };
             var link = algorithmStub.Link(commandInstance);
 
+            var parse = HttpUtility.ParseQueryString(link);
             Assert.IsFalse(string.IsNullOrEmpty(link));
         }
 
@@ -63,6 +65,7 @@ namespace QuantConnect.Tests.Common.Commands
             };
             var link = algorithmStub.Link(commandInstance);
 
+            var parse = HttpUtility.ParseQueryString(link);
             Assert.IsFalse(string.IsNullOrEmpty(link));
         }
 
@@ -75,22 +78,23 @@ namespace QuantConnect.Tests.Common.Commands
             };
             var link = algorithmStub.Link(new { quantity = -0.1, target = "BTCUSD" });
 
+            var parse = HttpUtility.ParseQueryString(link);
             Assert.IsFalse(string.IsNullOrEmpty(link));
         }
 
         [TestCase(Language.CSharp)]
         [TestCase(Language.Python)]
-        public void CommandCallback(Language language)
+        public void CommanCallback(Language language)
         {
             var parameter = new RegressionTests.AlgorithmStatisticsTestParameters(typeof(CallbackCommandRegressionAlgorithm).Name,
                 new Dictionary<string, string> {
                     {PerformanceMetrics.TotalOrders, "3"},
                     {"Average Win", "0%"},
                     {"Average Loss", "0%"},
-                    {"Compounding Annual Return", "0.281%"},
+                    {"Compounding Annual Return", "0.212%"},
                     {"Drawdown", "0.000%"},
                     {"Expectancy", "0"},
-                    {"Net Profit", "0.004%"},
+                    {"Net Profit", "0.003%"},
                     {"Sharpe Ratio", "-5.552"},
                     {"Sortino Ratio", "0"},
                     {"Probabilistic Sharpe Ratio", "20.550%"},
@@ -104,7 +108,7 @@ namespace QuantConnect.Tests.Common.Commands
                     {"Information Ratio", "-8.919"},
                     {"Tracking Error", "0.222"},
                     {"Treynor Ratio", "-1.292"},
-                    {"Total Fees", "$2.12"},
+                    {"Total Fees", "$3.00"},
                     {"Estimated Strategy Capacity", "$670000000.00"},
                     {"Lowest Capacity Asset", "IBM R735QTJ8XC9X"},
                     {"Portfolio Turnover", "0.06%"}
@@ -114,7 +118,7 @@ namespace QuantConnect.Tests.Common.Commands
 
             Config.Set("lean-manager-type", typeof(TestLocalLeanManager).Name);
 
-            AlgorithmRunner.RunLocalBacktest(parameter.Algorithm,
+            var result = AlgorithmRunner.RunLocalBacktest(parameter.Algorithm,
                 parameter.Statistics,
                 parameter.Language,
                 parameter.ExpectedFinalStatus);

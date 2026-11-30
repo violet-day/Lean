@@ -384,13 +384,13 @@ namespace QuantConnect.Tests.Common
                 using (var stream = new MemoryStream(serialized))
                 {
                     // verify its correct
-                    Serializer.Deserialize<List<Tick>>(stream);
+                    var result = Serializer.Deserialize<List<Tick>>(stream);
                 }
 
                 var start = DateTime.UtcNow;
                 for (var i = 0; i < 10; i++)
                 {
-                    ticks.ProtobufSerialize(guid);
+                    serialized = ticks.ProtobufSerialize(guid);
                 }
                 var end = DateTime.UtcNow;
                 Log.Trace($"PROTO BUF TOOK {end - start}");
@@ -398,12 +398,12 @@ namespace QuantConnect.Tests.Common
 
             {
                 // warmup
-                JsonConvert.SerializeObject(ticks);
+                var serialized = JsonConvert.SerializeObject(ticks);
 
                 var start = DateTime.UtcNow;
                 for (var i = 0; i < 10; i++)
                 {
-                    JsonConvert.SerializeObject(ticks);
+                    serialized = JsonConvert.SerializeObject(ticks);
                 }
                 var end = DateTime.UtcNow;
 

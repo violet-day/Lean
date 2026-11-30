@@ -18,7 +18,7 @@ namespace QuantConnect.Securities.Equity
     /// <summary>
     /// Equity cache override.
     /// </summary>
-    /// <remarks>Scheduled for obsolescence</remarks>
+    /// <remarks>Scheduled for obsolesence</remarks>
     /// <seealso cref="SecurityCache"/>
     public class EquityCache : SecurityCache
     {

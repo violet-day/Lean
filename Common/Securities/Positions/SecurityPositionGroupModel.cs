@@ -38,14 +38,9 @@ namespace QuantConnect.Securities.Positions
         private IPositionGroupResolver _resolver;
 
         /// <summary>
-        /// Gets the single security position group buying power model to use
+        /// Get's the single security position group buying power model to use
         /// </summary>
         protected virtual IPositionGroupBuyingPowerModel PositionGroupBuyingPowerModel { get; } = new SecurityPositionGroupBuyingPowerModel();
-
-        /// <summary>
-        /// The portfolio whose positions are grouped, which option strategy matching prices its candidates against
-        /// </summary>
-        internal SecurityPortfolioManager Portfolio { get; set; }
 
         /// <summary>
         /// Gets the set of currently resolved position groups
@@ -219,10 +214,7 @@ namespace QuantConnect.Securities.Positions
         /// <returns>The position group resolver instance</returns>
         protected virtual IPositionGroupResolver GetPositionGroupResolver()
         {
-            var optionStrategyResolver = Portfolio != null
-                ? new OptionStrategyPositionGroupResolver(Portfolio)
-                : new OptionStrategyPositionGroupResolver(_securities);
-            return new CompositePositionGroupResolver(optionStrategyResolver, new SecurityPositionGroupResolver(PositionGroupBuyingPowerModel));
+            return new CompositePositionGroupResolver(new OptionStrategyPositionGroupResolver(_securities), new SecurityPositionGroupResolver(PositionGroupBuyingPowerModel));
         }
 
         private void HoldingsOnQuantityChanged(object sender, SecurityHoldingQuantityChangedEventArgs e)

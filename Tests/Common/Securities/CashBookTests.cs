@@ -145,7 +145,7 @@ namespace QuantConnect.Tests.Common.Securities
         {
             Assert.Throws<InvalidOperationException>(() =>
             {
-                _ = new CashBook()[Currencies.NullCurrency].Symbol;
+                var symbol = new CashBook()[Currencies.NullCurrency].Symbol;
             });
         }
 

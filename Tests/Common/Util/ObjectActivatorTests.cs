@@ -38,7 +38,7 @@ namespace QuantConnect.Tests.Common.Util
             var stopwatch = Stopwatch.StartNew();
             for (int i = 0; i < count; i++)
             {
-                Clone(data);
+                var clone = Clone(data);
             }
             stopwatch.Stop();
             var elapsed1 = stopwatch.Elapsed;
@@ -48,7 +48,7 @@ namespace QuantConnect.Tests.Common.Util
             stopwatch.Start();
             for (int i = 0; i < count; i++)
             {
-                ObjectActivator.Clone(data);
+                var clone = ObjectActivator.Clone(data);
             }
             stopwatch.Stop();
             var elapsed2 = stopwatch.Elapsed;

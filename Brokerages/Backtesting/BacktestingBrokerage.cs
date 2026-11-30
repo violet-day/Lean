@@ -25,6 +25,7 @@ using QuantConnect.Orders;
 using QuantConnect.Orders.Fills;
 using QuantConnect.Orders.Fees;
 using QuantConnect.Securities;
+using QuantConnect.Securities.IndexOption;
 using QuantConnect.Securities.Option;
 using QuantConnect.Util;
 using System.Collections.Specialized;
@@ -46,6 +47,7 @@ namespace QuantConnect.Brokerages.Backtesting
         private readonly ConcurrentDictionary<int, Order> _pending;
         private readonly object _needsScanLock = new object();
         private readonly HashSet<Symbol> _pendingOptionAssignments = new HashSet<Symbol>();
+        private readonly HashSet<Symbol> _notifiedExpiredOptionSymbols = new HashSet<Symbol>();
 
         /// <summary>
         /// This is the algorithm under test
@@ -232,6 +234,7 @@ namespace QuantConnect.Brokerages.Backtesting
         /// </summary>
         public virtual void Scan()
         {
+            ProcessExpiredPmSettledIndexOptions();
             ProcessAssignmentOrders();
 
             lock (_needsScanLock)
@@ -430,6 +433,42 @@ namespace QuantConnect.Brokerages.Backtesting
                 // if we didn't fill then we need to continue to scan or
                 // if there are still pending orders
                 _needsScan = stillNeedsScan || !_pending.IsEmpty;
+            }
+        }
+
+        /// <summary>
+        /// Settles invested PM-settled index options as soon as their settlement time is reached.
+        /// The regular delisting event is emitted on the following date, which is too late for a
+        /// backtest ending on the expiration date.
+        /// </summary>
+        private void ProcessExpiredPmSettledIndexOptions()
+        {
+            foreach (var option in Algorithm.Securities.Values
+                .Where(security => security.Symbol.SecurityType == SecurityType.IndexOption
+                    && security.Holdings.Invested
+                    && !IndexOptionSymbol.IsAMSettled(security.Symbol))
+                .Cast<Option>()
+                .Where(option => option.LocalTime >= OptionSymbol.GetSettlementDateTime(option.Symbol))
+                .OrderBy(option => option.Symbol.ID.Symbol))
+            {
+                if (!_notifiedExpiredOptionSymbols.Add(option.Symbol))
+                {
+                    continue;
+                }
+
+                const string expirySettlementTag = "Expiry Settlement";
+                var canceledOrderTickets = Algorithm.Transactions.CancelOpenOrders(option.Symbol, expirySettlementTag);
+                var settlementTime = OptionSymbol.GetSettlementDateTime(option.Symbol);
+
+                Log.Trace($"BacktestingBrokerage.ProcessExpiredPmSettledIndexOptions(): " +
+                    $"settling {option.Symbol.Value} at {option.LocalTime}, settlement time: {settlementTime}, " +
+                    $"holdings: {option.Holdings.Quantity}, underlying: {option.Underlying.Close}, " +
+                    $"canceled open orders: {canceledOrderTickets.Count}");
+
+                // Do not allow new orders after settlement. The normal delisting event will perform
+                // the remaining subscription and universe cleanup on the following date.
+                option.IsTradable = false;
+                OnOptionNotification(new OptionNotificationEventArgs(option.Symbol, 0, expirySettlementTag));
             }
         }
 

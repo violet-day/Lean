@@ -1959,13 +1959,7 @@ namespace QuantConnect.Algorithm
             {
                 market = GetMarket(market, ticker, securityType);
 
-                Symbol symbol;
-                if (!SymbolCache.TryGetSymbol(ticker, out symbol) ||
-                    symbol.ID.Market != market ||
-                    symbol.SecurityType != securityType)
-                {
-                    symbol = QuantConnect.Symbol.Create(ticker, securityType, market);
-                }
+                var symbol = ResolveSymbol(ticker, securityType, market);
 
                 return AddSecurity(symbol, resolution, fillForward, leverage, extendedMarketHours, dataMappingMode, dataNormalizationMode);
             }
@@ -3019,13 +3013,7 @@ namespace QuantConnect.Algorithm
         {
             market = GetMarket(market, ticker, securityType);
 
-            Symbol symbol;
-            if (!SymbolCache.TryGetSymbol(ticker, out symbol) ||
-                symbol.ID.Market != market ||
-                symbol.SecurityType != securityType)
-            {
-                symbol = QuantConnect.Symbol.Create(ticker, securityType, market);
-            }
+            var symbol = ResolveSymbol(ticker, securityType, market);
 
             var configs = SubscriptionManager.SubscriptionDataConfigService.Add(symbol, resolution, fillForward, extendedMarketHours,
                 dataNormalizationMode: normalizationMode ?? UniverseSettings.DataNormalizationMode,
@@ -3033,6 +3021,21 @@ namespace QuantConnect.Algorithm
             var security = Securities.CreateSecurity(symbol, configs, leverage);
 
             return (T)AddToUserDefinedUniverse(security, configs);
+        }
+
+        private Symbol ResolveSymbol(string requestedSymbol, SecurityType securityType, string market)
+        {
+            if (BrokerageModel is IBrokerageSymbolResolver brokerageSymbolResolver)
+            {
+                return brokerageSymbolResolver.ResolveSymbol(requestedSymbol, securityType, market);
+            }
+            if (SymbolCache.TryGetSymbol(requestedSymbol, out var cachedSymbol) &&
+                cachedSymbol.ID.Market == market &&
+                cachedSymbol.SecurityType == securityType)
+            {
+                return cachedSymbol;
+            }
+            return QuantConnect.Symbol.Create(requestedSymbol, securityType, market);
         }
 
         /// <summary>

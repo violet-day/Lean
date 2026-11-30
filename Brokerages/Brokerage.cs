@@ -45,6 +45,11 @@ namespace QuantConnect.Brokerages
         private bool _syncedLiveBrokerageCashToday = true;
         private long _lastSyncTimeTicks = DateTime.UtcNow.Ticks;
 
+        private const int Connected = 1;
+        private const int Disconnected = 0;
+        // written by brokerage threads and read by the transaction handler, always through Interlocked/Volatile
+        private int _connectionState = Connected;
+
         /// <summary>
         /// Event that fires each time the brokerage order id changes
         /// </summary>
@@ -162,6 +167,16 @@ namespace QuantConnect.Brokerages
         /// <param name="orderEvents">The list of order events</param>
         protected virtual void OnOrderEvents(List<OrderEvent> orderEvents)
         {
+            foreach (var orderEvent in orderEvents)
+            {
+                if (orderEvent.Status is OrderStatus.Canceled or OrderStatus.Invalid
+                    && !_isClosedByQueuedCrossZeroLeanOrderId.TryUpdate(orderEvent.OrderId, true, false))
+                {
+                    // A cancel can target the filled first part and be acknowledged after the second part was placed
+                    TryCancelOpenCrossZeroSecondPart(orderEvent.OrderId);
+                }
+            }
+
             try
             {
                 OrdersStatusChanged?.Invoke(this, orderEvents);
@@ -190,6 +205,44 @@ namespace QuantConnect.Brokerages
             try
             {
                 OrderUpdated?.Invoke(this, e);
+            }
+            catch (Exception err)
+            {
+                Log.Error(err);
+            }
+        }
+
+        /// <summary>
+        /// Helper method for brokerages which support contingent orders (OCO, OTO, OUO, brackets): to be called after emitting fill order events,
+        /// it will notify through <see cref="OnOrderUpdated"/> the children orders which were triggered by an order which completely filled,
+        /// all its legs for a combo order, so they are no longer held by the brokerage but working in the market
+        /// </summary>
+        /// <param name="orderEvents">The order events that were emitted</param>
+        /// <param name="orderProvider">The order provider to use</param>
+        protected void OnContingentOrdersTriggered(IReadOnlyList<OrderEvent> orderEvents, IOrderProvider orderProvider)
+        {
+            try
+            {
+                if (orderProvider == null || orderEvents == null)
+                {
+                    return;
+                }
+
+                // only fills trigger children, other events could add actions on the same orders, like canceling them
+                // the brokerage cancels and resizes the orders on its side, so only the triggered ones are notified
+                var (updates, _) = TriggeredContingentOrdersProcessor.Process(orderEvents.Where(orderEvent => orderEvent.Status == OrderStatus.Filled),
+                    orderProvider.GetOrderById, DateTime.UtcNow);
+                if (updates == null)
+                {
+                    return;
+                }
+                foreach (var update in updates)
+                {
+                    if (update.ContingencyTriggered)
+                    {
+                        OnOrderUpdated(update);
+                    }
+                }
             }
             catch (Exception err)
             {
@@ -311,6 +364,22 @@ namespace QuantConnect.Brokerages
         {
             try
             {
+                // only let through actual state changes, else a retrying brokerage restarts Lean's recovery window on each attempt
+                if (e.Type == BrokerageMessageType.Disconnect)
+                {
+                    if (Interlocked.Exchange(ref _connectionState, Disconnected) == Disconnected)
+                    {
+                        return;
+                    }
+                }
+                else if (e.Type == BrokerageMessageType.Reconnect)
+                {
+                    if (Interlocked.Exchange(ref _connectionState, Connected) == Connected)
+                    {
+                        return;
+                    }
+                }
+
                 if (e.Type == BrokerageMessageType.Error)
                 {
                     Log.Error("Brokerage.OnMessage(): " + e);
@@ -329,8 +398,8 @@ namespace QuantConnect.Brokerages
         }
 
         /// <summary>
-        /// Creates a <see cref="LeanOAuthTokenHandler"/> and automatically wires it so that
-        /// authentication failures trigger a brokerage error message, causing Lean to shut down gracefully.
+        /// Creates a <see cref="LeanOAuthTokenHandler"/> and automatically wires it so that authentication failures
+        /// report the brokerage as disconnected, and the next successful authentication as reconnected.
         /// </summary>
         /// <param name="apiClient">The API client used to communicate with the Lean platform.</param>
         /// <param name="request">The request model used to generate the access token.</param>
@@ -343,8 +412,26 @@ namespace QuantConnect.Brokerages
             where T : LeanTokenCredentials
         {
             var handler = new LeanOAuthTokenHandler<T>(apiClient, request, tokenLifetime);
-            handler.AuthenticationFailed += (_, ex) => OnMessage(new BrokerageMessageEvent(BrokerageMessageType.Error, "OAuthenticationFailed", ex.Message));
+            handler.AuthenticationFailed += (_, ex) => OnAuthenticationFailed(ex);
+            handler.AuthenticationSucceeded += (_, _) => OnAuthenticationSucceeded();
             return handler;
+        }
+
+        /// <summary>
+        /// Notifies that authentication has succeeded.
+        /// </summary>
+        protected virtual void OnAuthenticationSucceeded()
+        {
+            OnMessage(new BrokerageMessageEvent(BrokerageMessageType.Reconnect, "OAuthenticationSucceeded", "Authentication succeeded."));
+        }
+
+        /// <summary>
+        /// Notifies that authentication has failed.
+        /// </summary>
+        /// <param name="exception">The exception that caused the authentication failure.</param>
+        protected virtual void OnAuthenticationFailed(Exception exception)
+        {
+            OnMessage(new BrokerageMessageEvent(BrokerageMessageType.Disconnect, "OAuthenticationFailed", exception.Message));
         }
 
         /// <summary>
@@ -433,6 +520,27 @@ namespace QuantConnect.Brokerages
         public virtual bool AccountInstantlyUpdated => false;
 
         /// <summary>
+        /// True when Lean syncs the option holdings with the brokerage once a day, for the brokerages that report
+        /// nothing when a contract expires or is assigned. A brokerage that reports every option position change
+        /// itself returns false
+        /// </summary>
+        public virtual bool HoldingsSyncEnabled => true;
+
+        /// <summary>
+        /// Cache holding the legs of a combo order until all of them have been placed, so the brokerage can submit them together
+        /// </summary>
+        protected GroupOrderCacheManager GroupOrderCacheManager { get; } = new();
+
+        /// <summary>
+        /// Cache holding the orders of a set of contingent orders (OCO, OTO, OUO, brackets) until all of them have been placed,
+        /// so the brokerage can submit them together
+        /// </summary>
+        protected ContingentOrderCache ContingentOrderCache { get; } = new();
+
+        // only the orders to trigger are used: no filled quantities nor securities are required, it holds no state
+        private static readonly ContingentOrderProcessor TriggeredContingentOrdersProcessor = new(_ => 0, null);
+
+        /// <summary>
         /// Returns the brokerage account's base currency
         /// </summary>
         public virtual string AccountBaseCurrency { get; protected set; }
@@ -486,7 +594,8 @@ namespace QuantConnect.Brokerages
                 _syncedLiveBrokerageCashToday = false;
             }
 
-            return !_syncedLiveBrokerageCashToday && currentTimeNewYork.TimeOfDay >= LiveBrokerageCashSyncTime;
+            return !_syncedLiveBrokerageCashToday && currentTimeNewYork.TimeOfDay >= LiveBrokerageCashSyncTime
+                && Volatile.Read(ref _connectionState) == Connected;
         }
 
         /// <summary>
@@ -541,7 +650,7 @@ namespace QuantConnect.Brokerages
                     }
                 }
 
-                var totalPorfolioValueThreshold = algorithm.Portfolio.TotalPortfolioValue * 0.02m;
+                var totalPortfolioValueThreshold = algorithm.Portfolio.TotalPortfolioValue * 0.02m;
                 // if we were returned our balances, update everything and flip our flag as having performed sync today
                 foreach (var kvp in algorithm.Portfolio.CashBook)
                 {
@@ -553,7 +662,7 @@ namespace QuantConnect.Brokerages
                     {
                         // compare in account currency
                         var delta = cash.Amount - balanceCash.Amount;
-                        if (cash.ConversionRate == 0 || Math.Abs(algorithm.Portfolio.CashBook.ConvertToAccountCurrency(delta, cash.Symbol)) > totalPorfolioValueThreshold)
+                        if (cash.ConversionRate == 0 || Math.Abs(algorithm.Portfolio.CashBook.ConvertToAccountCurrency(delta, cash.Symbol)) > totalPortfolioValueThreshold)
                         {
                             // log the delta between
                             Log.Trace($"Brokerage.PerformCashSync(): {balanceCash.Currency} Delta: {delta:0.00}", true);
@@ -607,6 +716,19 @@ namespace QuantConnect.Brokerages
         /// A dictionary to store the relationship between brokerage crossing orders and Lean orer id.
         /// </summary>
         private readonly ConcurrentDictionary<int, CrossZeroSecondOrderRequest> _leanOrderByBrokerageCrossingOrders = new();
+
+        /// <summary>
+        /// The Lean order ids whose cross-zero second part is queued for submission, mapped to whether a canceled or invalid
+        /// event closed the Lean order meanwhile, in which case the second part must not keep working at the brokerage.
+        /// </summary>
+        private readonly ConcurrentDictionary<int, bool> _isClosedByQueuedCrossZeroLeanOrderId = new();
+
+        /// <summary>
+        /// The orders the cross-zero second parts are requested to cancel with, by their brokerage order id, so each is requested once.
+        /// An order takes its second part's final status once the brokerage reports it, so a brokerage that then rejects the cancel
+        /// sees the second part is no longer open and doesn't close a filled Lean order as canceled.
+        /// </summary>
+        private readonly ConcurrentDictionary<string, Order> _cancelOrderByCrossZeroBrokerageOrderId = new();
 
         /// <summary>
         /// An object used to lock the critical section in the <see cref="TryGetOrRemoveCrossZeroOrder"/> method,
@@ -782,6 +904,10 @@ namespace QuantConnect.Brokerages
                         case OrderStatus.Canceled:
                         case OrderStatus.Invalid:
                             LeanOrderByZeroCrossBrokerageOrderId.TryRemove(brokerageOrderId, out var _);
+                            if (_cancelOrderByCrossZeroBrokerageOrderId.TryRemove(brokerageOrderId, out var cancelOrder))
+                            {
+                                cancelOrder.Status = leanOrderStatus;
+                            }
                             break;
                     }
                     return true;
@@ -816,6 +942,7 @@ namespace QuantConnect.Brokerages
                         return false;
                 }
 
+                _isClosedByQueuedCrossZeroLeanOrderId[leanOrder.Id] = false;
                 OnOrderEvent(orderEvent);
 
                 Task.Run(() =>
@@ -826,6 +953,12 @@ namespace QuantConnect.Brokerages
                         var response = default(CrossZeroOrderResponse);
                         lock (_lockCrossZeroObject)
                         {
+                            if (_isClosedByQueuedCrossZeroLeanOrderId.TryRemove(new KeyValuePair<int, bool>(leanOrder.Id, true)))
+                            {
+                                Log.Trace($"{nameof(Brokerage)}.{nameof(TryHandleRemainingCrossZeroOrder)}: Skip the second part of cross order by Id:{leanOrder.Id}, the order was closed before its submission");
+                                return;
+                            }
+
                             Log.Trace($"{nameof(Brokerage)}.{nameof(TryHandleRemainingCrossZeroOrder)}: Submit the second part of cross order by Id:{leanOrder.Id}");
                             response = PlaceCrossZeroOrder(brokerageOrder, false);
 
@@ -844,6 +977,13 @@ namespace QuantConnect.Brokerages
                             }
                         }
 
+                        _isClosedByQueuedCrossZeroLeanOrderId.TryRemove(leanOrder.Id, out var isLeanOrderClosedWhileSubmitting);
+                        if (response.IsOrderPlacedSuccessfully && isLeanOrderClosedWhileSubmitting)
+                        {
+                            // The cancellation was acknowledged against the filled first part while this one was being placed
+                            TryCancelOpenCrossZeroSecondPart(leanOrder.Id);
+                        }
+
                         if (!response.IsOrderPlacedSuccessfully)
                         {
                             // if we failed to place this order I don't know what to do, we've filled the first part
@@ -859,6 +999,7 @@ namespace QuantConnect.Brokerages
                     catch (Exception err)
                     {
                         Log.Error(err);
+                        _isClosedByQueuedCrossZeroLeanOrderId.TryRemove(leanOrder.Id, out _);
                         OnMessage(new BrokerageMessageEvent(BrokerageMessageType.Warning, "CrossZeroOrderError", "Error occurred submitting cross zero order: " + err.Message));
                         OnOrderEvent(new OrderEvent(leanOrder, DateTime.UtcNow, OrderFee.Zero) { Status = OrderStatus.Canceled });
                     }
@@ -867,6 +1008,65 @@ namespace QuantConnect.Brokerages
                 return true;
             }
             return false;
+        }
+
+        /// <summary>
+        /// Requests, once, the cancellation of the open cross-zero second part of the given Lean order, which a canceled or invalid
+        /// event closed in Lean while the second part keeps working at the brokerage.
+        /// </summary>
+        /// <param name="leanOrderId">The Lean order id.</param>
+        private void TryCancelOpenCrossZeroSecondPart(int leanOrderId)
+        {
+            foreach (var (brokerageOrderId, leanOrder) in LeanOrderByZeroCrossBrokerageOrderId)
+            {
+                if (leanOrder.Id != leanOrderId)
+                {
+                    continue;
+                }
+
+                // Its own copy takes the second part's final status, the tracked order can't: brokerages skip the events of a closed order
+                var cancelOrder = leanOrder.Clone();
+                if (!_cancelOrderByCrossZeroBrokerageOrderId.TryAdd(brokerageOrderId, cancelOrder))
+                {
+                    continue;
+                }
+                if (!LeanOrderByZeroCrossBrokerageOrderId.ContainsKey(brokerageOrderId))
+                {
+                    // The second part reported its final status before the copy was added, so the copy can't take it
+                    _cancelOrderByCrossZeroBrokerageOrderId.TryRemove(brokerageOrderId, out _);
+                    continue;
+                }
+
+                Log.Trace($"{nameof(Brokerage)}.{nameof(TryCancelOpenCrossZeroSecondPart)}: Cancel the second part of cross order by Id:{leanOrderId}, the order was closed while it was open");
+                // Off the caller's thread: the event can be raised while the brokerage holds the lock its cancel takes
+                Task.Run(() =>
+                {
+                    // The second part can fill before this runs
+                    if (!cancelOrder.Status.IsOpen())
+                    {
+                        return;
+                    }
+
+                    var isCanceled = false;
+#pragma warning disable CA1031 // Do not catch general exception types
+                    try
+                    {
+                        isCanceled = CancelOrder(cancelOrder);
+                    }
+                    catch (Exception err)
+                    {
+                        Log.Error(err);
+                    }
+#pragma warning restore CA1031 // Do not catch general exception types
+                    // A second part that filled meanwhile has nothing left to cancel
+                    if (!isCanceled && cancelOrder.Status.IsOpen())
+                    {
+                        OnMessage(new BrokerageMessageEvent(BrokerageMessageType.Warning, "CrossZeroCancelFailed",
+                            $"{leanOrder.Symbol} Failed canceling the second part of cross order for LeanOrderId: {leanOrderId.ToStringInvariant()} " +
+                            $"- BrokerageOrderId: {brokerageOrderId}, it keeps working after the order was closed."));
+                    }
+                });
+            }
         }
 
         /// <summary>
@@ -885,7 +1085,7 @@ namespace QuantConnect.Brokerages
         /// </item>
         /// </list>
         /// </returns>
-        private static (decimal closePostionQunatity, decimal newPositionQuantity) GetQuantityOnCrossPosition(decimal holdingQuantity, decimal orderQuantity)
+        private static (decimal closePositionQuantity, decimal newPositionQuantity) GetQuantityOnCrossPosition(decimal holdingQuantity, decimal orderQuantity)
         {
             // first we need an order to close out the current position
             var firstOrderQuantity = -holdingQuantity;

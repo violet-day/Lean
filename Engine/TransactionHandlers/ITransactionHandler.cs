@@ -67,7 +67,7 @@ namespace QuantConnect.Lean.Engine.TransactionHandlers
         void Initialize(IAlgorithm algorithm, IBrokerage brokerage, IResultHandler resultHandler);
 
         /// <summary>
-        /// Signal a end of thread request to stop montioring the transactions.
+        /// Signal a end of thread request to stop monitoring the transactions.
         /// </summary>
         void Exit();
 
@@ -75,6 +75,11 @@ namespace QuantConnect.Lean.Engine.TransactionHandlers
         /// Process any synchronous events from the primary algorithm thread.
         /// </summary>
         void ProcessSynchronousEvents();
+
+        /// <summary>
+        /// Process synchronous events that must run after consolidators have consumed the current time slice.
+        /// </summary>
+        void ProcessSynchronousEventsAfterConsolidators();
 
         /// <summary>
         /// Register an already open Order

@@ -52,7 +52,7 @@ namespace QuantConnect.Algorithm.CSharp
 
             Settings.AutomaticIndicatorWarmUp = true;
             var rupeeSma = SMA(rupee, 20);
-            var niftySma = SMA(rupee, 20);
+            var niftySma = SMA(nifty, 20);
             Log($"SMA - Is ready? USDINR: {rupeeSma.IsReady} NIFTY: {niftySma.IsReady}");
         }
 

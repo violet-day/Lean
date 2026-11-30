@@ -75,7 +75,13 @@ namespace QuantConnect.Util
 
             if (securityType == SecurityType.Forex)
             {
-                Forex.DecomposeCurrencyPair(currencyPair.Value, out baseCurrency, out quoteCurrency);
+                var forexCurrencyPair = currencyPair.Value;
+                if (string.Equals(currencyPair.ID.Market, "mt5", StringComparison.OrdinalIgnoreCase)
+                    && forexCurrencyPair.Length > 6)
+                {
+                    forexCurrencyPair = forexCurrencyPair.Substring(0, 6);
+                }
+                Forex.DecomposeCurrencyPair(forexCurrencyPair, out baseCurrency, out quoteCurrency);
                 return;
             }
 
@@ -119,7 +125,9 @@ namespace QuantConnect.Util
 
             if (currencyPair.SecurityType == SecurityType.Forex)
             {
-                return currencyPair.Value.Length == 6;
+                return currencyPair.Value.Length == 6
+                    || string.Equals(currencyPair.ID.Market, "mt5", StringComparison.OrdinalIgnoreCase)
+                    && currencyPair.Value.Length > 6;
             }
 
             if (currencyPair.SecurityType == SecurityType.Cfd || currencyPair.SecurityType == SecurityType.Crypto || currencyPair.SecurityType == SecurityType.CryptoFuture)

@@ -112,7 +112,13 @@ namespace QuantConnect.Securities
             var defaultQuoteCurrency = _cashBook.AccountCurrency;
             if (symbol.ID.SecurityType == SecurityType.Forex)
             {
-                defaultQuoteCurrency = symbol.Value.Substring(3);
+                var forexCurrencyPair = symbol.Value;
+                if (string.Equals(symbol.ID.Market, "mt5", StringComparison.OrdinalIgnoreCase)
+                    && forexCurrencyPair.Length > 6)
+                {
+                    forexCurrencyPair = forexCurrencyPair.Substring(0, 6);
+                }
+                defaultQuoteCurrency = forexCurrencyPair.Substring(3);
             }
 
             if (symbol.ID.SecurityType == SecurityType.Crypto && !_symbolPropertiesDatabase.ContainsKey(symbol.ID.Market, symbol, symbol.ID.SecurityType))

@@ -115,6 +115,21 @@ namespace QuantConnect.Securities
                     // no properties found, return object with default property values
                     return SymbolProperties.GetDefault(defaultQuoteCurrency);
                 }
+
+                if (securityType == SecurityType.Forex
+                    && symbolProperties.QuoteCurrency != defaultQuoteCurrency)
+                {
+                    return new SymbolProperties(
+                        symbolProperties.Description,
+                        defaultQuoteCurrency,
+                        symbolProperties.ContractMultiplier,
+                        symbolProperties.MinimumPriceVariation,
+                        symbolProperties.LotSize,
+                        symbolProperties.MarketTicker,
+                        symbolProperties.MinimumOrderSize,
+                        symbolProperties.PriceMagnifier,
+                        symbolProperties.StrikeMultiplier);
+                }
             }
 
             return symbolProperties;

@@ -77,6 +77,11 @@ namespace QuantConnect.Lean.Engine.TransactionHandlers
         void ProcessSynchronousEvents();
 
         /// <summary>
+        /// Process synchronous events that must run after consolidators have consumed the current time slice.
+        /// </summary>
+        void ProcessSynchronousEventsAfterConsolidators();
+
+        /// <summary>
         /// Register an already open Order
         /// </summary>
         void AddOpenOrder(Order order, IAlgorithm algorithm);

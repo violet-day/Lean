@@ -480,6 +480,8 @@ namespace QuantConnect.Lean.Engine
                 }
                 performanceTrackingTool.Stop(PerformanceTarget.Consolidators);
 
+                transactions.ProcessSynchronousEventsAfterConsolidators();
+
                 // fire custom event handlers
                 foreach (var update in timeSlice.CustomData)
                 {

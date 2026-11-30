@@ -14,6 +14,7 @@
  *
 */
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
@@ -143,6 +144,26 @@ class Test(AlphaStreamsBrokerageModel):
             Assert.IsTrue(forex.Symbol.ID.Market == Market.Oanda);
             Assert.IsTrue(_algo.BrokerageModel.GetType() == typeof(OandaBrokerageModel));
             Assert.IsTrue(brokerage == Market.Oanda);
+        }
+
+        [Test]
+        public void BrokerageModelCanSetAccountCurrency()
+        {
+            _algo.SetBrokerageModel(new AccountCurrencyBrokerageModel(Currencies.CNY));
+
+            Assert.AreEqual(Currencies.CNY, _algo.AccountCurrency);
+        }
+
+        [Test]
+        public void BrokerageModelRejectsConflictingAccountCurrency()
+        {
+            _algo.SetAccountCurrency(Currencies.EUR);
+
+            var exception = Assert.Throws<InvalidOperationException>(() =>
+                _algo.SetBrokerageModel(new AccountCurrencyBrokerageModel(Currencies.CNY)));
+
+            StringAssert.Contains("requires account currency CNY", exception.Message);
+            Assert.AreEqual(Currencies.EUR, _algo.AccountCurrency);
         }
 
         /// <summary>
@@ -365,6 +386,16 @@ def getBrokerageName(algorithm):
             public ISlippageModel GetSlippageModel(Security security)
             {
                 throw new System.NotImplementedException();
+            }
+        }
+
+        private sealed class AccountCurrencyBrokerageModel : DefaultBrokerageModel, IAccountCurrencyProvider
+        {
+            public string AccountCurrency { get; }
+
+            public AccountCurrencyBrokerageModel(string accountCurrency)
+            {
+                AccountCurrency = accountCurrency;
             }
         }
     }

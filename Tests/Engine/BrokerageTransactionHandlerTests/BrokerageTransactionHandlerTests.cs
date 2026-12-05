@@ -2410,6 +2410,55 @@ namespace QuantConnect.Tests.Engine.BrokerageTransactionHandlerTests
             Assert.AreEqual(1, tickets.Count);
         }
 
+        [TestCase(1, 777, 2.6, 780.18, 3.18, 58)]
+        [TestCase(1, 780, 0.38, 780.18, 0.18, -20)]
+        [TestCase(-1, 777, 2.6, 780.18, 3.18, -58)]
+        [TestCase(1, 785, 2.6, 780.18, 0, -260)]
+        public void CashSettledIndexOptionExpiryUsesIntrinsicValueInClosedTrade(
+            int position, decimal strike, decimal entryPrice, decimal underlyingPrice,
+            decimal expectedExitPrice, decimal expectedProfitLoss)
+        {
+            var algorithm = new TestAlgorithm { HistoryProvider = new EmptyHistoryProvider() };
+            algorithm.SubscriptionManager.SetDataManager(new DataManagerStub(algorithm));
+            algorithm.SetBrokerageModel(BrokerageName.Default);
+            algorithm.SetCash(25000);
+            var index = algorithm.AddIndex("SPX");
+            var expiry = new DateTime(2026, 10, 7);
+            var optionSymbol = Symbol.CreateOption(index.Symbol, Market.USA, OptionStyle.European,
+                OptionRight.Call, strike, expiry);
+            var option = algorithm.AddIndexOptionContract(optionSymbol);
+            algorithm.SetFinishedWarmingUp();
+
+            index.SetMarketPrice(new Tick { Value = underlyingPrice });
+            option.SetMarketPrice(new Tick { Value = entryPrice });
+            algorithm.Portfolio[optionSymbol].SetHoldings(entryPrice, position);
+            algorithm.TradeBuilder.ProcessFill(
+                new OrderEvent(1, optionSymbol, new DateTime(2026, 10, 7, 13, 33, 0),
+                    OrderStatus.Filled, position > 0 ? OrderDirection.Buy : OrderDirection.Sell,
+                    entryPrice, position, OrderFee.Zero),
+                1, 0, option.SymbolProperties.ContractMultiplier);
+
+            using var brokerage = new NoSubmitTestBrokerage(algorithm);
+            _transactionHandler = new TestBrokerageTransactionHandler();
+            _transactionHandler.Initialize(algorithm, brokerage, new BacktestingResultHandler());
+            algorithm.Transactions.SetOrderProcessor(_transactionHandler);
+            _transactionHandler.TestCurrentTimeUtc = new DateTime(2026, 10, 8, 1, 0, 0);
+
+            _handleOptionNotification.Invoke(_transactionHandler,
+                new object[] { new OptionNotificationEventArgs(optionSymbol, 0) });
+
+            var ticket = algorithm.Transactions.GetOrderTickets().Single();
+            Assert.AreEqual(0, ticket.OrderEvents.Single().FillPrice);
+            Assert.AreEqual(0, algorithm.Portfolio[optionSymbol].Quantity);
+            Assert.AreEqual(25000 + expectedExitPrice * option.SymbolProperties.ContractMultiplier * position,
+                algorithm.Portfolio.Cash);
+
+            var trade = algorithm.TradeBuilder.ClosedTrades.Single();
+            Assert.AreEqual(expectedExitPrice, trade.ExitPrice);
+            Assert.AreEqual(expectedProfitLoss, trade.ProfitLoss);
+            Assert.AreEqual(expectedProfitLoss > 0, trade.IsWin);
+        }
+
         // Long Call --> ITM (exercised early - full)
         [TestCase(1, OptionRight.Call, 450, 100, 455, 2, 0, 200, "Automatic Exercise")]
         // Long Put --> ITM (exercised early - full)

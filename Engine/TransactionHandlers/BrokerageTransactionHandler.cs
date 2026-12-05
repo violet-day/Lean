@@ -1447,8 +1447,25 @@ namespace QuantConnect.Lean.Engine.TransactionHandlers
 
                         try
                         {
+                            var tradeBuilderEvent = orderEvent;
+                            if (orderEvent.Ticket.OrderType == OrderType.OptionExercise
+                                && orderEvent.IsInTheMoney
+                                && orderEvent.FillPrice == 0
+                                && security is Option option
+                                && option.ExerciseSettlement == SettlementType.Cash)
+                            {
+                                var intrinsic = option.GetIntrinsicValue(option.Underlying.Close);
+                                if (intrinsic > 0)
+                                {
+                                    // The portfolio already credits the cash payoff. Only the trade builder
+                                    // needs an intrinsic-value exit price; keep the actual order event unchanged.
+                                    tradeBuilderEvent = orderEvent.Clone();
+                                    tradeBuilderEvent.FillPrice = intrinsic;
+                                }
+                            }
+
                             _algorithm.TradeBuilder.ProcessFill(
-                                orderEvent,
+                                tradeBuilderEvent,
                                 securityConversionRate,
                                 feeInAccountCurrency,
                                 multiplier);

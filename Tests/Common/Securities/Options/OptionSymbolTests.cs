@@ -114,16 +114,15 @@ namespace QuantConnect.Tests.Common.Securities.Options
                 OptionRight.Call, 200m, new DateTime(2014, 06, 21));
             yield return new TestCaseData(spxLegacySaturday, new DateTime(2014, 06, 20, 8, 30, 0));
 
-            // Tickers not known to be AM-settled, such as XSP, keep the previous result: market open only on the 3rd Friday.
-            // XSP is actually PM-settled; supporting it is #7769
+            // XSP is PM-settled on both weekly and third-Friday expirations.
             var xsp = Symbol.Create("XSP", SecurityType.Index, Market.USA);
             var xspWednesday = Symbol.CreateOption(xsp, "XSP", Market.USA, OptionStyle.European,
                 OptionRight.Call, 500m, new DateTime(2024, 02, 14));
-            yield return new TestCaseData(xspWednesday, new DateTime(2024, 02, 14, 15, 20, 0));
+            yield return new TestCaseData(xspWednesday, new DateTime(2024, 02, 14, 15, 0, 0));
 
             var xspThirdFriday = Symbol.CreateOption(xsp, "XSP", Market.USA, OptionStyle.European,
                 OptionRight.Call, 500m, new DateTime(2024, 02, 16));
-            yield return new TestCaseData(xspThirdFriday, new DateTime(2024, 02, 16, 8, 30, 0));
+            yield return new TestCaseData(xspThirdFriday, new DateTime(2024, 02, 16, 15, 0, 0));
         }
 
         [TestCaseSource(nameof(ExpirationDateTimeTestCases))]
@@ -134,10 +133,12 @@ namespace QuantConnect.Tests.Common.Securities.Options
         }
 
         [TestCase("SPXW", 2024, 1, 5, 15)]
+        [TestCase("XSP", 2024, 1, 5, 15)]
         [TestCase("RUTW", 2024, 1, 5, 15)]
         [TestCase("NDXP", 2024, 1, 5, 16)]
         [TestCase("NQX", 2024, 1, 5, 16)]
         [TestCase("SPXW", 2025, 7, 7, 15)]
+        [TestCase("XSP", 2025, 7, 7, 15)]
         [TestCase("NDXP", 2025, 7, 7, 16)]
         [TestCase("NQX", 2025, 7, 7, 16)]
         public void ZeroDTEPMSettledIndexOptionsExpireAt4PMEastern(string ticker, int year, int month, int day, int exchangeLocalHour)
@@ -154,6 +155,7 @@ namespace QuantConnect.Tests.Common.Securities.Options
         }
 
         [TestCase("SPXW", 2025, 7, 3, 12)]
+        [TestCase("XSP", 2025, 7, 3, 12)]
         [TestCase("SPXW", 2025, 11, 28, 12)]
         [TestCase("SPXW", 2025, 12, 24, 12)]
         [TestCase("RUTW", 2025, 7, 3, 12)]
@@ -172,12 +174,13 @@ namespace QuantConnect.Tests.Common.Securities.Options
         }
 
         // AM-settled: SPX, NDX, RUT, VIX, VIXW -> settle at market open on expiry day
-        // PM-settled: SPXW, RUTW, NDXP, NQX -> always settle at market close
+        // PM-settled: SPXW, XSP, RUTW, NDXP, NQX -> always settle at market close
         [TestCase("SPX", true)]
         [TestCase("NDX", true)]
         [TestCase("RUT", true)]
         [TestCase("VIX", true)]
         [TestCase("SPXW", false)]
+        [TestCase("XSP", false)]
         [TestCase("RUTW", false)]
         [TestCase("VIXW", true)]
         [TestCase("NDXP", false)]
@@ -186,6 +189,21 @@ namespace QuantConnect.Tests.Common.Securities.Options
         {
             var option = Symbol.CreateOption(Symbols.SPX, ticker, Market.USA, OptionStyle.European, OptionRight.Call, 200m, new DateTime(2016, 02, 19));
             Assert.AreEqual(expectedAMSettled, IndexOptionSymbol.IsAMSettled(option));
+        }
+
+        [TestCase("SPX", 14, 30)]
+        [TestCase("SPXW", 21, 0)]
+        [TestCase("XSP", 21, 0)]
+        public void IndexOptionsExpireAtTheirSettlementTime(string ticker, int utcHour, int utcMinute)
+        {
+            var expiry = new DateTime(2016, 02, 19);
+            var underlying = Symbol.Create(IndexOptionSymbol.MapToUnderlying(ticker), SecurityType.Index, Market.USA);
+            var option = Symbol.CreateOption(underlying, ticker, Market.USA, OptionStyle.European,
+                OptionRight.Call, 200m, expiry);
+            var settlementUtc = new DateTime(expiry.Year, expiry.Month, expiry.Day, utcHour, utcMinute, 0, DateTimeKind.Utc);
+
+            Assert.IsFalse(OptionSymbol.IsOptionContractExpired(option, settlementUtc.AddTicks(-1)));
+            Assert.IsTrue(OptionSymbol.IsOptionContractExpired(option, settlementUtc));
         }
     }
 }

@@ -144,6 +144,11 @@ namespace QuantConnect.Securities.Option
                 throw new ArgumentException($"The symbol {symbol} is not an option type");
             }
 
+            return GetSettlementDateTime(symbol, expiryTime, exchangeHours);
+        }
+
+        private static DateTime GetSettlementDateTime(Symbol symbol, DateTime expiryTime, SecurityExchangeHours exchangeHours)
+        {
             // AM-settled index options settle on the market open of their expiration date, or of the previous trading day
             // when it isn't one, as for legacy Saturday expirations. For the known AM-settled tickers that date isn't always
             // a 3rd Friday, as for VIX and VIXW (Wednesday). Other tickers not known to be PM-settled are taken as AM-settled
@@ -185,6 +190,13 @@ namespace QuantConnect.Securities.Option
         {
             if (TryGetExpirationDateTime(symbol, out var expiryTime, out var exchangeHours))
             {
+                // Index options settle at their AM or PM cutoff, which can precede
+                // the exchange's regular option-market close.
+                if (symbol.SecurityType == SecurityType.IndexOption)
+                {
+                    expiryTime = GetSettlementDateTime(symbol, expiryTime, exchangeHours);
+                }
+
                 var currentTime = currentTimeUtc.ConvertFromUtc(exchangeHours.TimeZone);
                 return currentTime >= expiryTime;
             }

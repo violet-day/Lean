@@ -44,6 +44,7 @@ namespace QuantConnect.Securities.IndexOption
             "SPXW",
             "VIXW",
             // PM-Settled
+            "XSP",
             "NDXP",
             // reduced value index options, 20%
             "NQX"
@@ -156,7 +157,7 @@ namespace QuantConnect.Securities.IndexOption
         /// </summary>
         private static int GetExpirationOffset(string ticker)
         {
-            // SPXW, NQX, NDXP, RUTW trade until their expiration
+            // SPXW, XSP, NQX, NDXP, RUTW trade until their expiration
             return KnownAMSettledIndexOptionTickers.Contains(ticker) ? 1 : 0;
         }
     }

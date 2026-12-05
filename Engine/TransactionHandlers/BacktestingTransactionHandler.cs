@@ -98,11 +98,11 @@ namespace QuantConnect.Lean.Engine.TransactionHandlers
         }
 
         /// <summary>
-        /// Processes expiry settlement after algorithms have consumed their closing bars
+        /// Processes expiry settlement after algorithms have consumed the settlement bars
         /// </summary>
         public override void ProcessSynchronousEventsAfterConsolidators()
         {
-            _brokerage.ProcessExpiredPmSettledIndexOptions();
+            _brokerage.ProcessExpiredIndexOptions();
         }
 
         /// <summary>

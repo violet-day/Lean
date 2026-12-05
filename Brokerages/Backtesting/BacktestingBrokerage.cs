@@ -25,7 +25,6 @@ using QuantConnect.Orders;
 using QuantConnect.Orders.Fills;
 using QuantConnect.Orders.Fees;
 using QuantConnect.Securities;
-using QuantConnect.Securities.IndexOption;
 using QuantConnect.Securities.Option;
 using QuantConnect.Util;
 using System.Collections.Specialized;
@@ -465,16 +464,15 @@ namespace QuantConnect.Brokerages.Backtesting
         }
 
         /// <summary>
-        /// Settles invested PM-settled index options at the contract's expiry close.
-        /// This lets algorithms process the closing bar and perform their own expiry accounting
+        /// Settles invested index options at their AM or PM settlement time.
+        /// This lets algorithms process the settlement bar and perform their own expiry accounting
         /// before the settlement notification, while avoiding the following-date delisting event.
         /// </summary>
-        public void ProcessExpiredPmSettledIndexOptions()
+        public void ProcessExpiredIndexOptions()
         {
             foreach (var option in Algorithm.Securities.Values
                 .Where(security => security.Symbol.SecurityType == SecurityType.IndexOption
-                    && security.Holdings.Invested
-                    && !IndexOptionSymbol.IsAMSettled(security.Symbol))
+                    && security.Holdings.Invested)
                 .Cast<Option>()
                 .Where(option => OptionSymbol.IsOptionContractExpired(option.Symbol, Algorithm.UtcTime))
                 .OrderBy(option => option.Symbol.ID.Symbol))
@@ -488,8 +486,8 @@ namespace QuantConnect.Brokerages.Backtesting
                 var canceledOrderTickets = Algorithm.Transactions.CancelOpenOrders(option.Symbol, expirySettlementTag);
                 var settlementTime = OptionSymbol.GetSettlementDateTime(option.Symbol);
 
-                Log.Trace($"BacktestingBrokerage.ProcessExpiredPmSettledIndexOptions(): " +
-                    $"settling {option.Symbol.Value} at expiry close {option.LocalTime}, settlement time: {settlementTime}, " +
+                Log.Trace($"BacktestingBrokerage.ProcessExpiredIndexOptions(): " +
+                    $"settling {option.Symbol.Value} at {option.LocalTime}, settlement time: {settlementTime}, " +
                     $"holdings: {option.Holdings.Quantity}, underlying: {option.Underlying.Close}, " +
                     $"canceled open orders: {canceledOrderTickets.Count}");
 

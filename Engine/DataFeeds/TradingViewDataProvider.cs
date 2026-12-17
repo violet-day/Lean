@@ -139,11 +139,6 @@ namespace QuantConnect.Lean.Engine.DataFeeds
             var archiveLock = _optionArchiveLocks.GetOrAdd(archivePath, _ => new object());
             lock (archiveLock)
             {
-                if (OptionArchiveContainsEntry(archivePath, entryName))
-                {
-                    return true;
-                }
-
                 var optionEntryKey = archivePath + "#" + entryName;
                 if (_unavailableOptionEntries.ContainsKey(optionEntryKey))
                 {
@@ -185,21 +180,9 @@ namespace QuantConnect.Lean.Engine.DataFeeds
                         $"[Option-Entry-DL] 下载失败: entry={entryName}, " +
                         $"HTTP={(int)response.StatusCode}, response={responseBody}");
                 }
-                if (!OptionArchiveContainsEntry(archivePath, entryName))
-                {
-                    throw new FileNotFoundException(
-                        $"[Option-Entry-DL] 服务成功但合约成员仍缺失: {archivePath}#{entryName}");
-                }
-                Log.Trace($"[Option-Entry-DL] 合约成员已补齐: {archivePath}#{entryName}");
+                Log.Trace($"[Option-Entry-DL] 服务已确认合约成员: {archivePath}#{entryName}");
                 return true;
             }
-        }
-
-        private static bool OptionArchiveContainsEntry(string archivePath, string entryName)
-        {
-            if (!File.Exists(archivePath)) return false;
-            using var archive = System.IO.Compression.ZipFile.OpenRead(archivePath);
-            return archive.GetEntry(entryName) != null;
         }
 
         internal static bool TryParseDownloadPath(

@@ -130,6 +130,11 @@ namespace QuantConnect.Lean.Engine.DataFeeds
                             Log.Trace(
                                 $"[Option-Entry-DL] 补档后读取: archive={filename}, " +
                                 $"entry={entryName}, found={stream != null}");
+                            if (stream == null)
+                            {
+                                throw new FileNotFoundException(
+                                    $"[Option-Entry-DL] 服务成功但缓存重读仍缺少成员: {filename}#{entryName}");
+                            }
                         }
                     }
 

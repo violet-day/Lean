@@ -28,6 +28,12 @@ using System.Collections.Concurrent;
 
 namespace QuantConnect.Lean.Engine.DataFeeds
 {
+    /// <summary>Allows a data provider to fill a requested ZIP member after a cache miss.</summary>
+    public interface IMissingZipEntryDataProvider
+    {
+        bool TryDownloadMissingZipEntry(string archivePath, string entryName);
+    }
+
     /// <summary>
     /// File provider implements optimized zip archives caching facility. Cache is thread safe.
     /// </summary>
@@ -102,6 +108,28 @@ namespace QuantConnect.Lean.Engine.DataFeeds
                                 Log.Error("ZipDataCacheProvider.Fetch(): Corrupt zip file/entry: " + filename + "#" + entryName + " Error: " + exception);
                             }
                             else throw;
+                        }
+                    }
+
+                    if (stream == null && entryName != null
+                        && _dataProvider is IMissingZipEntryDataProvider missingEntryProvider)
+                    {
+                        Log.Trace(
+                            $"[Option-Entry-DL] ZIP 成员缺失: archive={filename}, " +
+                            $"entry={entryName}, archiveExists={File.Exists(filename)}");
+                        if (missingEntryProvider.TryDownloadMissingZipEntry(filename, entryName))
+                        {
+                            if (_zipFileCache.TryRemove(filename, out var staleZip))
+                            {
+                                lock (staleZip)
+                                {
+                                    staleZip.Dispose();
+                                }
+                            }
+                            stream = CacheAndCreateEntryStream(filename, entryName);
+                            Log.Trace(
+                                $"[Option-Entry-DL] 补档后读取: archive={filename}, " +
+                                $"entry={entryName}, found={stream != null}");
                         }
                     }
 

@@ -1,11 +1,12 @@
 /*
- * TradingViewDataProvider — auto-downloads missing equity and index trade data
+ * TradingViewDataProvider — auto-downloads missing equity, index and option data
  * by calling a local HTTP server on the host machine. The server routes
  * USA data to TradingView and China data to QMT.
  *
  * Triggers for:
  *   minute/second — {equity|index}/{market}/{resolution}/{symbol}/{YYYYMMDD}_trade.zip  (file missing)
  *   daily         — {equity|index}/{market}/daily/{symbol}.zip  (file missing OR older than max-age)
+ *   option        — option/usa/{minute|second}/{symbol}/{YYYYMMDD}_{quote|trade}_american.zip#contract.csv
  *
  * Skips silently for: _quote.zip, _openinterest.zip, map files, etc.
  *
@@ -17,12 +18,16 @@
 
 using System;
 using System.Collections.Generic;
+using System.Collections.Concurrent;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
+using System.Net;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using Ionic.Zip;
+using Newtonsoft.Json;
 using QuantConnect.Configuration;
 using QuantConnect.Interfaces;
 using QuantConnect.Logging;
@@ -39,7 +44,11 @@ namespace QuantConnect.Lean.Engine.DataFeeds
         History
     }
 
-    public class TradingViewDataProvider : BaseDownloaderDataProvider
+    internal readonly record struct OptionContractIdentity(
+        string Ticker, string Date, string Expiration, long Strike,
+        string Right, string Kind, string Resolution);
+
+    public class TradingViewDataProvider : BaseDownloaderDataProvider, IMissingZipEntryDataProvider
     {
         internal static SubscriptionCollection ActiveSubscriptions { get; set; }
         internal static IAlgorithm ActiveAlgorithm { get; set; }
@@ -54,6 +63,17 @@ namespace QuantConnect.Lean.Engine.DataFeeds
         private static readonly Regex _dailyFileRegex = new(
             @"(?<securityType>equity|index)/(?<market>usa|china)/daily/(?<symbol>[^/]+)\.zip$",
             RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+        private static readonly Regex _optionArchiveRegex = new(
+            @"(?:^|[\\/])option[\\/]usa[\\/](?<resolution>minute|second)[\\/](?<ticker>[^\\/]+)[\\/](?<date>\d{8})_(?<kind>quote|trade)_american\.zip$",
+            RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+        private static readonly Regex _optionMemberRegex = new(
+            @"^(?<date>\d{8})_(?<ticker>.+?)_(?<resolution>minute|second)_(?<kind>quote|trade)_american_(?<right>call|put)_(?<strike>\d+)_(?<expiration>\d{8})\.csv$",
+            RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+        private readonly ConcurrentDictionary<string, object> _optionArchiveLocks = new();
+        private readonly ConcurrentDictionary<string, byte> _unavailableOptionEntries = new();
 
         private static readonly HttpClient _httpClient = new HttpClient
         {
@@ -79,6 +99,107 @@ namespace QuantConnect.Lean.Engine.DataFeeds
             if (TryParseDownloadPath(key, out _, out _, out _, out _, out _) && !File.Exists(key))
                 Log.Trace($"[Auto-DL] 本地缺失: {key}，requestKind={_currentRequestKind.Value}");
             return DownloadOnce(key, Download);
+        }
+
+        internal static bool TryParseOptionContractPath(
+            string archivePath, string entryName, out OptionContractIdentity contract)
+        {
+            var archiveMatch = _optionArchiveRegex.Match(archivePath);
+            var memberMatch = _optionMemberRegex.Match(entryName ?? string.Empty);
+            if (!archiveMatch.Success || !memberMatch.Success
+                || !new[] { "ticker", "date", "resolution", "kind" }.All(
+                    field => archiveMatch.Groups[field].Value.Equals(
+                        memberMatch.Groups[field].Value,
+                        StringComparison.OrdinalIgnoreCase))
+                || !long.TryParse(memberMatch.Groups["strike"].Value, out var strike)
+                || strike <= 0)
+            {
+                contract = default;
+                return false;
+            }
+
+            contract = new OptionContractIdentity(
+                archiveMatch.Groups["ticker"].Value.ToUpperInvariant(),
+                archiveMatch.Groups["date"].Value,
+                memberMatch.Groups["expiration"].Value,
+                strike,
+                memberMatch.Groups["right"].Value.ToLowerInvariant(),
+                archiveMatch.Groups["kind"].Value.ToLowerInvariant(),
+                archiveMatch.Groups["resolution"].Value.ToLowerInvariant());
+            return true;
+        }
+
+        public bool TryDownloadMissingZipEntry(string archivePath, string entryName)
+        {
+            if (!TryParseOptionContractPath(archivePath, entryName, out var contract))
+            {
+                return false;
+            }
+
+            var archiveLock = _optionArchiveLocks.GetOrAdd(archivePath, _ => new object());
+            lock (archiveLock)
+            {
+                if (OptionArchiveContainsEntry(archivePath, entryName))
+                {
+                    return true;
+                }
+
+                var optionEntryKey = archivePath + "#" + entryName;
+                if (_unavailableOptionEntries.ContainsKey(optionEntryKey))
+                {
+                    Log.Trace($"[Option-Entry-DL] 已确认无行情，跳过重复请求: {optionEntryKey}");
+                    return false;
+                }
+
+                Log.Trace(
+                    $"[Option-Entry-DL] 请求合约报价: ticker={contract.Ticker}, " +
+                    $"date={contract.Date}, expiration={contract.Expiration}, " +
+                    $"strike={contract.Strike}, right={contract.Right}, kind={contract.Kind}, " +
+                    $"resolution={contract.Resolution}, archiveExists={File.Exists(archivePath)}");
+                var payload = JsonConvert.SerializeObject(new
+                {
+                    ticker = contract.Ticker,
+                    date = contract.Date,
+                    expiration = contract.Expiration,
+                    strike = contract.Strike,
+                    right = contract.Right,
+                    kind = contract.Kind,
+                    resolution = contract.Resolution
+                });
+                using var content = new StringContent(payload, Encoding.UTF8, "application/json");
+                using var response = _httpClient.PostAsync(
+                    $"{_serverUrl.TrimEnd('/')}/option-contract/download", content)
+                    .GetAwaiter().GetResult();
+                var responseBody = response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+                if (response.StatusCode == HttpStatusCode.NotFound)
+                {
+                    _unavailableOptionEntries.TryAdd(optionEntryKey, 0);
+                    Log.Trace(
+                        $"[Option-Entry-DL] ThetaData 无合约行情: entry={entryName}, " +
+                        $"response={responseBody}");
+                    return false;
+                }
+                if (!response.IsSuccessStatusCode)
+                {
+                    throw new InvalidOperationException(
+                        $"[Option-Entry-DL] 下载失败: entry={entryName}, " +
+                        $"HTTP={(int)response.StatusCode}, response={responseBody}");
+                }
+                if (!OptionArchiveContainsEntry(archivePath, entryName))
+                {
+                    throw new FileNotFoundException(
+                        $"[Option-Entry-DL] 服务成功但合约成员仍缺失: {archivePath}#{entryName}");
+                }
+                Log.Trace($"[Option-Entry-DL] 合约成员已补齐: {archivePath}#{entryName}");
+                return true;
+            }
+        }
+
+        private static bool OptionArchiveContainsEntry(string archivePath, string entryName)
+        {
+            if (!File.Exists(archivePath)) return false;
+            using var archive = ZipFile.Read(archivePath);
+            return archive.ContainsEntry(entryName);
         }
 
         internal static bool TryParseDownloadPath(

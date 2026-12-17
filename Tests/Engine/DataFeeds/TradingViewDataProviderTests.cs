@@ -106,6 +106,33 @@ namespace QuantConnect.Tests.Engine.DataFeeds
         }
 
         [Test]
+        public void ParsesExactOptionContractMember()
+        {
+            var parsed = TradingViewDataProvider.TryParseOptionContractPath(
+                "/Lean/Data/option/usa/minute/nvda/20261015_quote_american.zip",
+                "20261015_nvda_minute_quote_american_call_2200000_20261021.csv",
+                out var contract);
+
+            Assert.IsTrue(parsed);
+            Assert.AreEqual("NVDA", contract.Ticker);
+            Assert.AreEqual("20261015", contract.Date);
+            Assert.AreEqual("20261021", contract.Expiration);
+            Assert.AreEqual(2200000, contract.Strike);
+            Assert.AreEqual("call", contract.Right);
+            Assert.AreEqual("quote", contract.Kind);
+            Assert.AreEqual("minute", contract.Resolution);
+        }
+
+        [Test]
+        public void RejectsOptionMemberForDifferentArchive()
+        {
+            Assert.IsFalse(TradingViewDataProvider.TryParseOptionContractPath(
+                "/Lean/Data/option/usa/minute/nvda/20261015_quote_american.zip",
+                "20261016_nvda_minute_quote_american_call_2200000_20261021.csv",
+                out _));
+        }
+
+        [Test]
         public void HolidayDoesNotAdvanceCompletedTradingDay()
         {
             var fileModifiedUtcTime = new DateTime(2026, 9, 30, 8, 0, 0, DateTimeKind.Utc);

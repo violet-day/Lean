@@ -16,6 +16,8 @@
 
 using System;
 using System.IO;
+using System.IO.Compression;
+using System.Text;
 using NUnit.Framework;
 using Path = System.IO.Path;
 using System.Threading.Tasks;
@@ -65,6 +67,74 @@ namespace QuantConnect.Tests.Engine.DataCacheProviders
 
             Assert.Throws<InvalidOperationException>(() => dataCacheProvider.Store(tempZipFileEntry + "#testEntry.csv", data));
             dataCacheProvider.Dispose();
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void DownloadsMissingZipMemberAndRefreshesCachedArchive(bool archiveAlreadyExists)
+        {
+            var temporaryDirectory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(temporaryDirectory);
+            var archivePath = Path.Combine(temporaryDirectory, "contracts.zip");
+            const string existingMember = "existing.csv";
+            const string requestedMember = "requested.csv";
+            try
+            {
+                if (archiveAlreadyExists)
+                {
+                    using var existingArchive = new ZipArchive(
+                        File.Create(archivePath), ZipArchiveMode.Create);
+                    using var writer = new StreamWriter(existingArchive.CreateEntry(existingMember).Open());
+                    writer.Write("existing");
+                }
+
+                var dataProvider = new SimulatedMissingEntryProvider();
+                using var cacheProvider = new ZipDataCacheProvider(dataProvider);
+                using var result = cacheProvider.Fetch(archivePath + "#" + requestedMember);
+                Assert.IsNotNull(result);
+                using var reader = new StreamReader(result);
+                Assert.AreEqual("downloaded", reader.ReadToEnd());
+                Assert.AreEqual(1, dataProvider.DownloadCount);
+                if (archiveAlreadyExists)
+                {
+                    using var savedArchive = System.IO.Compression.ZipFile.OpenRead(archivePath);
+                    Assert.IsNotNull(savedArchive.GetEntry(existingMember));
+                }
+            }
+            finally
+            {
+                Directory.Delete(temporaryDirectory, recursive: true);
+            }
+        }
+
+        private sealed class SimulatedMissingEntryProvider : DefaultDataProvider, IMissingZipEntryDataProvider
+        {
+            public int DownloadCount { get; private set; }
+
+            public bool TryDownloadMissingZipEntry(string archivePath, string entryName)
+            {
+                DownloadCount++;
+                var stagedPath = archivePath + ".staged";
+                using (var stagedArchive = new ZipArchive(
+                    File.Create(stagedPath), ZipArchiveMode.Create))
+                {
+                    if (File.Exists(archivePath))
+                    {
+                        using var existingArchive = System.IO.Compression.ZipFile.OpenRead(archivePath);
+                        foreach (var existingEntry in existingArchive.Entries)
+                        {
+                            using var source = existingEntry.Open();
+                            using var destination = stagedArchive.CreateEntry(existingEntry.FullName).Open();
+                            source.CopyTo(destination);
+                        }
+                    }
+                    using var writer = new StreamWriter(
+                        stagedArchive.CreateEntry(entryName).Open(), Encoding.UTF8);
+                    writer.Write("downloaded");
+                }
+                File.Move(stagedPath, archivePath, overwrite: true);
+                return true;
+            }
         }
 
         private void ReadAndWrite(IDataCacheProvider dataCacheProvider, byte[] data)

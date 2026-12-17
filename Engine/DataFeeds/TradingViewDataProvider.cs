@@ -136,6 +136,20 @@ namespace QuantConnect.Lean.Engine.DataFeeds
                 return false;
             }
 
+            var contractDate = DateTime.ParseExact(
+                contract.Date,
+                "yyyyMMdd",
+                System.Globalization.CultureInfo.InvariantCulture);
+            if (_currentRequestKind.Value == TradingViewDataRequestKind.Subscription
+                && ActiveAlgorithm != null
+                && contractDate > ActiveAlgorithm.Time.Date)
+            {
+                Log.Trace(
+                    $"[Option-Entry-DL] 跳过未来订阅文件: entry={entryName}, " +
+                    $"algorithmDate={ActiveAlgorithm.Time:yyyy-MM-dd}");
+                return false;
+            }
+
             var archiveLock = _optionArchiveLocks.GetOrAdd(archivePath, _ => new object());
             lock (archiveLock)
             {

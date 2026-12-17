@@ -119,14 +119,27 @@ namespace QuantConnect.Lean.Engine.DataFeeds
                             $"entry={entryName}, archiveExists={File.Exists(filename)}");
                         if (missingEntryProvider.TryDownloadMissingZipEntry(filename, entryName))
                         {
-                            if (_zipFileCache.TryRemove(filename, out var staleZip))
+                            const int maximumReadAttemptCount = 10;
+                            for (var readAttemptNumber = 1;
+                                readAttemptNumber <= maximumReadAttemptCount && stream == null;
+                                readAttemptNumber++)
                             {
-                                lock (staleZip)
+                                if (_zipFileCache.TryRemove(filename, out var staleZip))
                                 {
-                                    staleZip.Dispose();
+                                    lock (staleZip)
+                                    {
+                                        staleZip.Dispose();
+                                    }
+                                }
+                                stream = CacheAndCreateEntryStream(filename, entryName);
+                                if (stream == null && readAttemptNumber < maximumReadAttemptCount)
+                                {
+                                    Log.Trace(
+                                        $"[Option-Entry-DL] 等待补档在数据目录可见: archive={filename}, " +
+                                        $"entry={entryName}, attempt={readAttemptNumber}/{maximumReadAttemptCount}");
+                                    Thread.Sleep(100);
                                 }
                             }
-                            stream = CacheAndCreateEntryStream(filename, entryName);
                             Log.Trace(
                                 $"[Option-Entry-DL] 补档后读取: archive={filename}, " +
                                 $"entry={entryName}, found={stream != null}");

@@ -198,8 +198,8 @@ namespace QuantConnect.Lean.Engine.DataFeeds
         private static bool OptionArchiveContainsEntry(string archivePath, string entryName)
         {
             if (!File.Exists(archivePath)) return false;
-            using var archive = ZipFile.Read(archivePath);
-            return archive.ContainsEntry(entryName);
+            using var archive = System.IO.Compression.ZipFile.OpenRead(archivePath);
+            return archive.GetEntry(entryName) != null;
         }
 
         internal static bool TryParseDownloadPath(
